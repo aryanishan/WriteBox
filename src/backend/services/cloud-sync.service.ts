@@ -172,7 +172,6 @@ export async function pushNotesToCloud(userId: string): Promise<number> {
 export async function pullNotesFromCloud(userId: string): Promise<number> {
   const supabase = createClient();
   let mergedCount = 0;
-  const now = Date.now();
 
   // 1. Pull Books
   const { data: booksData, error: booksError } = await supabase.from('books').select('*').eq('user_id', userId);
@@ -184,7 +183,7 @@ export async function pullNotesFromCloud(userId: string): Promise<number> {
         if (!local || row.updated_at > local.updatedAt) {
           const updated = toLocalBook(row);
           if (!local) await db.books.add(updated);
-          else await db.books.update(row.id, updated as any);
+          else await db.books.update(row.id, updated);
           mergedCount++;
         }
       }
@@ -201,7 +200,7 @@ export async function pullNotesFromCloud(userId: string): Promise<number> {
         if (!local || row.updated_at > local.updatedAt) {
           const updated = toLocalChapter(row);
           if (!local) await db.chapters.add(updated);
-          else await db.chapters.update(row.id, updated as any);
+          else await db.chapters.update(row.id, updated);
           mergedCount++;
         }
       }
@@ -218,7 +217,7 @@ export async function pullNotesFromCloud(userId: string): Promise<number> {
         if (!local || row.updated_at > local.updatedAt) {
           const updated = toLocalNote(row);
           if (!local) await db.notes.add(updated);
-          else await db.notes.update(row.id, updated as any);
+          else await db.notes.put({ ...local, ...updated });
           mergedCount++;
         }
       }
