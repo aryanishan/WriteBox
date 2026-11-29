@@ -3,7 +3,7 @@ import { ReactNodeViewRenderer } from '@tiptap/react';
 import { FileAttachmentComponent } from './FileAttachmentComponent';
 
 export interface FileAttachmentOptions {
-  HTMLAttributes: Record<string, any>;
+  HTMLAttributes: Record<string, string | number | boolean | undefined>;
 }
 
 declare module '@tiptap/core' {
