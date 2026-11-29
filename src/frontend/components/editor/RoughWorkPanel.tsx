@@ -215,7 +215,7 @@ export function RoughWorkPanel() {
     }
   };
 
-  const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleDoubleClick = () => {
     if (mode === 'select') return;
     setMode('select');
     setSelectionImgData(null);
@@ -387,6 +387,7 @@ export function RoughWorkPanel() {
         )}
 
         {selectionImgData && (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={selectionImgData.src}
             draggable={true}
