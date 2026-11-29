@@ -451,8 +451,6 @@ export function DrawPage() {
 
   /* ── Render ────────────────────────────────────────────────────── */
 
-  let lastGroup = -1;
-
   return (
     <div className="draw">
       {/* ── Toolbar ─────────────────────────────────────────────── */}
@@ -467,9 +465,9 @@ export function DrawPage() {
 
         {/* Center: tools */}
         <div className="draw-toolbar-section draw-toolbar-tools">
-          {TOOL_DEFS.map(t => {
-            const showDivider = lastGroup !== -1 && t.group !== lastGroup;
-            lastGroup = t.group;
+          {TOOL_DEFS.map((t, index) => {
+            const prevGroup = index > 0 ? TOOL_DEFS[index - 1].group : t.group;
+            const showDivider = index > 0 && t.group !== prevGroup;
             return (
               <React.Fragment key={t.id}>
                 {showDivider && <div className="draw-divider" />}
