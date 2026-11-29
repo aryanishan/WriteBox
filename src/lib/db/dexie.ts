@@ -1,20 +1,22 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Note } from '@/shared/types/note';
-
 import type { Book, Chapter } from '@/shared/types/book';
+import type { Collection } from '@/shared/types/collection';
 
 /**
  * WriteBox IndexedDB database via Dexie.
  *
  * Schema:
- *   notes — primary note storage
- *   books — user books
- *   chapters — chapters within books
+ *   notes       — primary note storage + optional canvasElements
+ *   books       — user books
+ *   chapters    — chapters within books
+ *   collections — custom user collections
  */
 class WriteBoxDB extends Dexie {
   notes!: EntityTable<Note, 'id'>;
   books!: EntityTable<Book, 'id'>;
   chapters!: EntityTable<Chapter, 'id'>;
+  collections!: EntityTable<Collection, 'id'>;
 
   constructor() {
     super('WriteBoxDB');
@@ -31,6 +33,13 @@ class WriteBoxDB extends Dexie {
       notes: 'id, title, updatedAt, createdAt, isFavorite, isDeleted, syncStatus, userId, cloudSyncedAt, chapterId',
       books: 'id, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
       chapters: 'id, bookId, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
+    });
+
+    this.version(4).stores({
+      notes: 'id, title, updatedAt, createdAt, isFavorite, isDeleted, syncStatus, userId, cloudSyncedAt, chapterId, *collectionIds',
+      books: 'id, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
+      chapters: 'id, bookId, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
+      collections: 'id, name, createdAt, updatedAt, isDeleted',
     });
   }
 }
