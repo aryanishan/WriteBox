@@ -8,20 +8,27 @@ import { syncNoteToDrive } from '@/lib/google-drive/sync';
 import { db } from '@/lib/db/dexie';
 import { AUTOSAVE_DEBOUNCE_MS } from '@/shared/constants';
 import type { JSONContent } from '@tiptap/react';
+import type { CanvasElement } from '@/shared/types/canvas';
+
+type PendingUpdates = {
+  title?: string;
+  content?: JSONContent;
+  canvasElements?: CanvasElement[];
+  pageColor?: string;
+};
 
 /**
  * Debounced autosave hook.
- * Saves title + content to IndexedDB after a configurable delay.
- * Shows save status in the UI via AppState context.
+ * Saves title, content, canvas elements, and pageColor to IndexedDB after a configurable delay.
  */
 export function useAutoSave(noteId: string | null) {
   const { setSaveStatus } = useAppState();
   const { driveState } = useGoogleDrive();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingRef = useRef<{ title?: string; content?: JSONContent } | null>(null);
+  const pendingRef = useRef<PendingUpdates | null>(null);
 
   const save = useCallback(
-    async (updates: { title?: string; content?: JSONContent }) => {
+    async (updates: PendingUpdates) => {
       if (!noteId) return;
 
       try {
@@ -36,7 +43,6 @@ export function useAutoSave(noteId: string | null) {
           });
         }
 
-        // Reset to idle after 2 seconds
         setTimeout(() => setSaveStatus('idle'), 2000);
       } catch (error) {
         console.error('Autosave failed:', error);
@@ -47,8 +53,7 @@ export function useAutoSave(noteId: string | null) {
   );
 
   const debouncedSave = useCallback(
-    (updates: { title?: string; content?: JSONContent }) => {
-      // Merge with any pending updates
+    (updates: PendingUpdates) => {
       pendingRef.current = {
         ...pendingRef.current,
         ...updates,
@@ -56,15 +61,13 @@ export function useAutoSave(noteId: string | null) {
 
       setSaveStatus('saving');
 
-      // Clear existing timer
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
 
-      // Set new timer
       timerRef.current = setTimeout(() => {
         if (pendingRef.current) {
-          save(pendingRef.current);
+          void save(pendingRef.current);
           pendingRef.current = null;
         }
       }, AUTOSAVE_DEBOUNCE_MS);
@@ -85,7 +88,6 @@ export function useAutoSave(noteId: string | null) {
     }
   }, [noteId, save]);
 
-  // Clean up timer on unmount
   useEffect(() => {
     return () => {
       if (timerRef.current) {
