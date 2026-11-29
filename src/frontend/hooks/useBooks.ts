@@ -1,7 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db/dexie';
-import type { Book, Chapter } from '@/shared/types/book';
-import type { Note } from '@/shared/types/note';
 
 export function useBooks() {
   const books = useLiveQuery(async () => {
