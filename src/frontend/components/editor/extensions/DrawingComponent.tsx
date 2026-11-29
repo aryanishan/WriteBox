@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useCallback } from 'react';
+import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { NodeViewWrapper, NodeViewProps } from '@tiptap/react';
 import { Trash2, RotateCcw, Palette, GripHorizontal } from 'lucide-react';
 import { cn } from '@/shared/utils';
@@ -24,7 +24,7 @@ export function DrawingComponent(props: NodeViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { node, updateAttributes, deleteNode } = props;
-  const lines = (node.attrs.lines as Stroke[]) || [];
+  const lines = useMemo(() => (node.attrs.lines as Stroke[]) || [], [node.attrs.lines]);
 
   const [isDrawing, setIsDrawing] = useState(false);
   const [color, setColor] = useState('#000000');
