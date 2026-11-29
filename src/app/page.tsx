@@ -1,23 +1,27 @@
 'use client';
 
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from '@/frontend/contexts/ThemeProvider';
 import { FileText, PenLine, Sun, Moon, ChevronRight } from 'lucide-react';
 
+const emptySubscribe = () => () => {};
+
 export default function Home() {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const router = useRouter();
-
-  useEffect(() => setMounted(true), []);
 
   const toggleTheme = useCallback(() => {
     setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
   }, [resolvedTheme, setTheme]);
 
-  // Keyboard shortcuts: N → Notes, D → Draw
+  // Keyboard shortcuts: N -> Notes, D -> Draw
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -32,7 +36,7 @@ export default function Home() {
   if (!mounted) return null;
 
   return (
-    <div className="launcher">
+    <div className="launcher wb-dotted-bg">
       <header className="launcher-header">
         <button
           type="button"
@@ -45,15 +49,25 @@ export default function Home() {
       </header>
 
       <main className="launcher-main">
-        <h1 className="launcher-brand">WriteBox</h1>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[var(--color-accent)] flex items-center justify-center shadow-sm">
+            <PenLine size={20} className="text-white" />
+          </div>
+          <div>
+            <h1 className="launcher-brand">WriteBox</h1>
+            <p className="text-xs text-[var(--color-text-tertiary)]">
+              Infinite canvas &amp; structured notes
+            </p>
+          </div>
+        </div>
 
         <nav className="launcher-nav" aria-label="Choose workspace">
           <Link href="/notes" className="launcher-option" id="launcher-notes">
             <FileText size={20} className="launcher-option-icon" strokeWidth={1.5} />
             <div className="launcher-option-body">
-              <span className="launcher-option-title">Notes</span>
+              <span className="launcher-option-title">Creative Workspace</span>
               <span className="launcher-option-desc">
-                Rich text editor with formatting and organization
+                Rich documents, infinite canvas sketching, books &amp; collections
               </span>
             </div>
             <kbd className="launcher-kbd">N</kbd>
@@ -63,9 +77,9 @@ export default function Home() {
           <Link href="/draw" className="launcher-option" id="launcher-draw">
             <PenLine size={20} className="launcher-option-icon" strokeWidth={1.5} />
             <div className="launcher-option-body">
-              <span className="launcher-option-title">Draw</span>
+              <span className="launcher-option-title">Quick Whiteboard</span>
               <span className="launcher-option-desc">
-                Freeform canvas for sketches and diagrams
+                Standalone freehand canvas for sketches &amp; diagrams
               </span>
             </div>
             <kbd className="launcher-kbd">D</kbd>
@@ -74,7 +88,7 @@ export default function Home() {
         </nav>
 
         <p className="launcher-footnote">
-          Offline-first &middot; No account required
+          Offline-first &middot; Local IndexedDB &middot; Optional Google Drive &amp; Cloud sync
         </p>
       </main>
     </div>
