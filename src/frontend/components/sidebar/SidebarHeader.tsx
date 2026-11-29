@@ -1,87 +1,65 @@
 'use client';
 
 import React from 'react';
-import { Plus, PenLine } from 'lucide-react';
+import { Plus, PenLine, Search, PanelLeftClose } from 'lucide-react';
 import { Button } from '@/frontend/components/ui/Button';
-import { useAuth } from '@/frontend/contexts/AuthProvider';
-import { useRouter } from 'next/navigation';
+import { useAppState } from '@/frontend/contexts/AppStateProvider';
 
 interface SidebarHeaderProps {
   onNewNote: () => void;
 }
 
 export function SidebarHeader({ onNewNote }: SidebarHeaderProps) {
-  const { user } = useAuth();
-  const router = useRouter();
-
-  const initials = user
-    ? user.displayName
-      ? user.displayName
-          .split(' ')
-          .map(n => n[0])
-          .join('')
-          .toUpperCase()
-          .slice(0, 2)
-      : user.email[0].toUpperCase()
-    : null;
+  const { setSearchOpen, toggleSidebarCollapsed } = useAppState();
 
   return (
-    <div className="px-4 py-4 border-b border-[var(--color-border)]">
-      {/* Logo */}
-      <div className="flex items-center gap-2 mb-4">
-        <div className="w-8 h-8 rounded-[var(--radius-md)] bg-[var(--color-accent)] flex items-center justify-center">
-          <PenLine size={16} className="text-white" />
-        </div>
-        <span className="text-lg font-bold text-[var(--color-text-primary)]">
-          WriteBox
-        </span>
-      </div>
-
-      {/* User info or sign-in prompt */}
-      {user ? (
-        <div className="flex items-center gap-2.5 mb-3 px-1">
-          {user.avatarUrl ? (
-            <img
-              src={user.avatarUrl}
-              alt=""
-              className="w-7 h-7 rounded-full object-cover shrink-0"
-            />
-          ) : (
-            <div className="w-7 h-7 rounded-full bg-[var(--color-accent-light)] flex items-center justify-center text-[10px] font-bold text-[var(--color-accent)] shrink-0">
-              {initials}
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-[var(--color-text-primary)] truncate">
-              {user.displayName ?? user.email}
-            </p>
-            {user.displayName && (
-              <p className="text-[10px] text-[var(--color-text-muted)] truncate">
-                {user.email}
-              </p>
-            )}
+    <div className="px-3.5 py-3.5 border-b border-[var(--color-border)]">
+      {/* Logo & Collapse Button row */}
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-[var(--radius-md)] bg-[var(--color-accent)] flex items-center justify-center shadow-xs">
+            <PenLine size={14} className="text-white" />
           </div>
+          <span className="text-[15px] font-bold tracking-tight text-[var(--color-text-primary)]">
+            WriteBox
+          </span>
         </div>
-      ) : (
+
         <button
-          onClick={() => router.push('/auth/login')}
-          className="w-full flex items-center justify-center gap-2 px-3 py-1.5 mb-3 rounded-[var(--radius-md)] text-xs text-[var(--color-accent)] bg-[var(--color-accent-light)] hover:bg-[var(--color-accent)] hover:text-white transition-colors cursor-pointer"
+          type="button"
+          onClick={toggleSidebarCollapsed}
+          className="hidden md:flex items-center justify-center w-7 h-7 rounded-[var(--radius-sm)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] transition-colors cursor-pointer"
+          title="Collapse left sidebar"
+          aria-label="Collapse left sidebar"
         >
-          Sign in to sync
+          <PanelLeftClose size={16} />
         </button>
-      )}
+      </div>
 
       {/* New Note Button */}
       <Button
         variant="primary"
         size="md"
-        className="w-full"
+        className="w-full mb-2.5 py-2 text-[13px] font-medium"
         onClick={onNewNote}
       >
-        <Plus size={16} />
-        New Note
+        <Plus size={15} />
+        <span>New Note</span>
+        <PenLine size={13} className="ml-auto opacity-75" />
       </Button>
+
+      {/* Search trigger */}
+      <button
+        type="button"
+        onClick={() => setSearchOpen(true)}
+        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[var(--radius-md)] text-xs text-[var(--color-text-muted)] bg-[var(--color-bg-tertiary)]/80 border border-[var(--color-border)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)] transition-colors cursor-pointer"
+      >
+        <Search size={13} />
+        <span className="flex-1 text-left">Search notes...</span>
+        <kbd className="px-1.5 py-0.5 text-[10px] bg-[var(--color-bg-primary)] rounded border border-[var(--color-border)] font-sans">
+          ⌘K
+        </kbd>
+      </button>
     </div>
   );
 }
-
