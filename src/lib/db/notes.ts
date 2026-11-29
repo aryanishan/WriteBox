@@ -1,5 +1,6 @@
 import { db } from './dexie';
 import type { Note, NoteFilter, SyncStatus } from '@/shared/types/note';
+import type { CanvasElement } from '@/shared/types/canvas';
 import type { JSONContent } from '@tiptap/react';
 import { generateId, extractPlainText } from '@/shared/utils';
 
@@ -7,7 +8,8 @@ import { generateId, extractPlainText } from '@/shared/utils';
 
 export async function createNote(
   title: string = 'Untitled',
-  content: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] }
+  content: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] },
+  options?: { collectionIds?: string[]; chapterId?: string }
 ): Promise<Note> {
   const now = Date.now();
   const note: Note = {
@@ -20,6 +22,8 @@ export async function createNote(
     isFavorite: false,
     isDeleted: false,
     syncStatus: 'local',
+    collectionIds: options?.collectionIds,
+    chapterId: options?.chapterId,
   };
 
   await db.notes.add(note);
@@ -41,25 +45,30 @@ export async function getAllNotes(): Promise<Note[]> {
 
 export async function getNotesByFilter(filter: NoteFilter): Promise<Note[]> {
   const allRaw = await db.notes.toArray();
-  const notes = allRaw.filter(n => !n.isDeleted);
 
+  if (filter === 'trash') {
+    return allRaw
+      .filter(n => n.isDeleted)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  const notes = allRaw.filter(n => !n.isDeleted);
   let filtered: Note[];
 
   switch (filter) {
     case 'favorites':
       filtered = notes.filter(n => n.isFavorite);
       break;
-    case 'recent':
-      // Notes updated in the last 7 days
+    case 'recent': {
       const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
       filtered = notes.filter(n => n.updatedAt >= weekAgo);
       break;
+    }
     case 'all':
     default:
       filtered = notes;
   }
 
-  // Sort by updatedAt descending
   return filtered.sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -67,7 +76,20 @@ export async function getNotesByFilter(filter: NoteFilter): Promise<Note[]> {
 
 export async function updateNote(
   id: string,
-  updates: Partial<Pick<Note, 'title' | 'content' | 'isFavorite' | 'backgroundColor' | 'textColor'>>
+  updates: Partial<
+    Pick<
+      Note,
+      | 'title'
+      | 'content'
+      | 'isFavorite'
+      | 'backgroundColor'
+      | 'textColor'
+      | 'pageColor'
+      | 'collectionIds'
+      | 'stickyNotes'
+      | 'nextSteps'
+    > & { canvasElements?: CanvasElement[] }
+  >
 ): Promise<void> {
   const patchData: Partial<Note> = {
     ...updates,
@@ -98,9 +120,9 @@ export async function toggleFavorite(id: string): Promise<void> {
   }
 }
 
-// ── Delete ──────────────────────────────────────────────────────────
+// ── Delete / Restore ────────────────────────────────────────────────
 
-/** Soft delete — sets isDeleted flag */
+/** Soft delete — sets isDeleted flag (moves to Trash) */
 export async function deleteNote(id: string): Promise<void> {
   await db.notes.update(id, {
     isDeleted: true,
@@ -108,9 +130,26 @@ export async function deleteNote(id: string): Promise<void> {
   });
 }
 
+/** Restore from Trash */
+export async function restoreNote(id: string): Promise<void> {
+  await db.notes.update(id, {
+    isDeleted: false,
+    updatedAt: Date.now(),
+  });
+}
+
 /** Permanent delete — removes from IndexedDB entirely */
 export async function permanentlyDeleteNote(id: string): Promise<void> {
   await db.notes.delete(id);
+}
+
+/** Empty Trash permanently */
+export async function emptyTrash(): Promise<void> {
+  const all = await db.notes.toArray();
+  const trashedIds = all.filter(n => n.isDeleted).map(n => n.id);
+  if (trashedIds.length > 0) {
+    await db.notes.bulkDelete(trashedIds);
+  }
 }
 
 // ── Duplicate ───────────────────────────────────────────────────────
@@ -127,6 +166,7 @@ export async function duplicateNote(id: string): Promise<Note | null> {
     createdAt: now,
     updatedAt: now,
     isFavorite: false,
+    isDeleted: false,
     syncStatus: 'local',
     driveFileId: undefined,
     driveSyncedAt: undefined,
