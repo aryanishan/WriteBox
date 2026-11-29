@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useEditor, EditorContent, type JSONContent, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
 import Link from '@tiptap/extension-link';
@@ -12,24 +12,32 @@ import Color from '@tiptap/extension-color';
 import { TextStyle } from '@tiptap/extension-text-style';
 import Highlight from '@tiptap/extension-highlight';
 import FontFamily from '@tiptap/extension-font-family';
+import { TaskList, TaskItem } from '@tiptap/extension-list';
 import ImageResize from 'tiptap-extension-resize-image';
+import { common, createLowlight } from 'lowlight';
 import { FontSize } from './extensions/FontSize';
 import { FileAttachment } from './extensions/FileAttachment';
 import { DrawingBlock } from './extensions/DrawingBlock';
-import { common, createLowlight } from 'lowlight';
+import { TableBlock } from './extensions/TableBlock';
 import { EditorToolbar } from './EditorToolbar';
 import { EditorFooter } from './EditorFooter';
 import { useAutoSave } from '@/frontend/hooks/useAutoSave';
 import { useAppState } from '@/frontend/contexts/AppStateProvider';
 import { useNote } from '@/frontend/hooks/useNotes';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { createNote } from '@/lib/db/notes';
 import { EDITOR_WIDTHS } from '@/shared/constants';
-import type { JSONContent } from '@tiptap/react';
+import { Button } from '@/frontend/components/ui/Button';
+import { Copy, PenLine, Plus } from 'lucide-react';
+import { toast } from 'sonner';
 
 const lowlight = createLowlight(common);
 
-export function NoteEditor() {
-  const { selectedNoteId, saveStatus } = useAppState();
+interface NoteEditorProps {
+  onEditorReady?: (editor: Editor | null) => void;
+}
+
+export function NoteEditor({ onEditorReady }: NoteEditorProps) {
+  const { selectedNoteId, setSelectedNoteId, saveStatus, editorSettings } = useAppState();
   const note = useNote(selectedNoteId);
   const { debouncedSave, saveNow } = useAutoSave(selectedNoteId);
   const [title, setTitle] = useState('');
@@ -41,7 +49,7 @@ export function NoteEditor() {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
-        codeBlock: false, // We use CodeBlockLowlight instead
+        codeBlock: false,
       }),
       Underline,
       Link.configure({
@@ -52,7 +60,7 @@ export function NoteEditor() {
         },
       }),
       Placeholder.configure({
-        placeholder: 'Start writing...',
+        placeholder: 'Start writing your note...',
       }),
       CharacterCount,
       CodeBlockLowlight.configure({
@@ -65,6 +73,11 @@ export function NoteEditor() {
       }),
       FontFamily,
       FontSize,
+      TaskList,
+      TaskItem.configure({
+        nested: true,
+      }),
+      TableBlock,
       ImageResize,
       DrawingBlock,
       FileAttachment,
@@ -81,7 +94,7 @@ export function NoteEditor() {
             const file = item.getAsFile();
             if (file) {
               const reader = new FileReader();
-              reader.onload = (readerEvent) => {
+              reader.onload = readerEvent => {
                 const node = view.state.schema.nodes.image.create({
                   src: readerEvent.target?.result,
                 });
@@ -96,12 +109,12 @@ export function NoteEditor() {
         }
         return false;
       },
-      handleDrop: (view, event, slice, moved) => {
-        if (!moved && event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]) {
+      handleDrop: (view, event, _slice, moved) => {
+        if (!moved && event.dataTransfer?.files?.[0]) {
           const file = event.dataTransfer.files[0];
           if (file.type.indexOf('image') === 0) {
             const reader = new FileReader();
-            reader.onload = (readerEvent) => {
+            reader.onload = readerEvent => {
               const { schema } = view.state;
               const coordinates = view.posAtCoords({ left: event.clientX, top: event.clientY });
               const node = schema.nodes.image.create({ src: readerEvent.target?.result });
@@ -116,32 +129,40 @@ export function NoteEditor() {
         return false;
       },
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor: ed }) => {
       if (isInitialLoadRef.current) return;
-      const content = editor.getJSON();
+      const content = ed.getJSON();
       debouncedSave({ content });
     },
   });
 
+  useEffect(() => {
+    onEditorReady?.(editor);
+  }, [editor, onEditorReady]);
+
   // Load note content when selectedNoteId changes
   useEffect(() => {
     if (!note || !editor) return;
-
-    // Only reload if the note ID actually changed
     if (lastNoteIdRef.current === note.id) return;
     lastNoteIdRef.current = note.id;
 
     isInitialLoadRef.current = true;
-    setTitle(note.title);
-    editor.commands.setContent(note.content as JSONContent);
-
-    // Wait a tick to clear the initial load flag
-    requestAnimationFrame(() => {
-      isInitialLoadRef.current = false;
+    queueMicrotask(() => {
+      setTitle(note.title);
+      setPageColor(note.pageColor ?? '');
+      editor.commands.setContent(note.content as JSONContent);
+      requestAnimationFrame(() => {
+        isInitialLoadRef.current = false;
+      });
     });
   }, [note, editor]);
 
-  // Handle title change
+  useEffect(() => {
+    if (!selectedNoteId) {
+      lastNoteIdRef.current = null;
+    }
+  }, [selectedNoteId]);
+
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const newTitle = e.target.value;
@@ -151,7 +172,6 @@ export function NoteEditor() {
     [debouncedSave]
   );
 
-  // Handle title Enter key → focus editor
   const handleTitleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Enter') {
@@ -162,6 +182,14 @@ export function NoteEditor() {
     [editor]
   );
 
+  const handlePageColorChange = useCallback(
+    (color: string) => {
+      setPageColor(color);
+      debouncedSave({ pageColor: color });
+    },
+    [debouncedSave]
+  );
+
   // Expose saveNow for keyboard shortcuts
   useEffect(() => {
     (window as unknown as Record<string, unknown>).__writeboxSaveNow = saveNow;
@@ -170,24 +198,40 @@ export function NoteEditor() {
     };
   }, [saveNow]);
 
+  const handleCopyCodeBlock = () => {
+    if (!editor) return;
+    const { $from } = editor.state.selection;
+    if ($from.parent.type.name === 'codeBlock') {
+      navigator.clipboard.writeText($from.parent.textContent);
+      toast.success('Code copied');
+    }
+  };
+
   if (!selectedNoteId) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-[var(--color-bg-primary)]">
-        <div className="text-center animate-fade-in">
-          <div className="w-16 h-16 rounded-2xl bg-[var(--color-bg-tertiary)] flex items-center justify-center mx-auto mb-4">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-[var(--color-text-muted)]">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-            </svg>
+      <div className="flex-1 flex items-center justify-center wb-dotted-bg p-6">
+        <div className="max-w-md w-full bg-[var(--color-surface-raised)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-[var(--shadow-panel)] p-8 text-center animate-fade-in">
+          <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-accent-light)] text-[var(--color-accent)] flex items-center justify-center mx-auto mb-4">
+            <PenLine size={24} />
           </div>
-          <h3 className="text-lg font-medium text-[var(--color-text-secondary)] mb-1">
-            Select a note
+          <h3 className="text-lg font-semibold text-[var(--color-text-primary)] mb-1.5">
+            Select or create a note
           </h3>
-          <p className="text-sm text-[var(--color-text-muted)]">
-            Choose a note from the sidebar or create a new one
+          <p className="text-sm text-[var(--color-text-tertiary)] mb-5">
+            Choose a note from the left sidebar or start writing a fresh document.
           </p>
+          <Button
+            variant="primary"
+            onClick={async () => {
+              const created = await createNote();
+              setSelectedNoteId(created.id);
+              toast.success('New note created');
+            }}
+            className="mx-auto"
+          >
+            <Plus size={15} />
+            <span>New Note</span>
+          </Button>
         </div>
       </div>
     );
@@ -201,50 +245,78 @@ export function NoteEditor() {
     );
   }
 
+  const isDarkPage = pageColor === '#0f0f13' || pageColor === '#0f172a' || pageColor === '#052e16';
+  const hasCustomLightPage = Boolean(pageColor && !isDarkPage);
+
   return (
-    <div className="flex-1 flex flex-col bg-[var(--color-bg-primary)] overflow-hidden">
-      {/* Toolbar */}
+    <div className="flex-1 flex flex-col bg-[var(--color-bg-primary)] overflow-hidden min-w-0">
+      {/* Upper Tools Toolbar */}
       {editor && (
         <EditorToolbar
           editor={editor}
           note={note}
           pageColor={pageColor}
-          onPageColorChange={setPageColor}
+          onPageColorChange={handlePageColorChange}
         />
       )}
 
-      {/* Editor Area */}
+      {/* Middle Writing Area — Unlimited Word-like Continuous Page */}
       <div
-        className="flex-1 overflow-y-auto transition-colors duration-200"
-        style={{ backgroundColor: pageColor }}
+        className="flex-1 overflow-y-auto custom-scrollbar bg-[var(--color-bg-secondary)] py-6 px-3 sm:px-6 md:px-10"
+        onClick={() => {
+          if (editor && !editor.isFocused) {
+            editor.commands.focus();
+          }
+        }}
       >
         <div
           id="editor-export-area"
-          className="mx-auto px-6 md:px-10 py-8"
-          style={{ maxWidth: EDITOR_WIDTHS.normal }}
+          className="mx-auto min-h-[calc(100vh-195px)] rounded-sm border border-[var(--color-border)] bg-[var(--color-bg-primary)] shadow-[0_2px_14px_rgba(15,23,42,0.06)] px-8 sm:px-12 md:px-16 py-10 md:py-12 transition-colors duration-200 cursor-text"
+          style={{
+            maxWidth: EDITOR_WIDTHS[editorSettings.editorWidth],
+            fontSize: `${editorSettings.fontSize}px`,
+            backgroundColor: pageColor || undefined,
+          }}
         >
-          {/* Title */}
+          {/* Note Title */}
           <input
             ref={titleRef}
             type="text"
             value={title}
             onChange={handleTitleChange}
             onKeyDown={handleTitleKeyDown}
+            onClick={e => e.stopPropagation()}
             placeholder="Untitled"
-            className="w-full text-3xl font-bold bg-transparent border-none outline-none mb-6"
+            className="w-full text-3xl font-bold bg-transparent border-none outline-none mb-5"
             style={{
-              color: pageColor && pageColor !== '#ffffff' && pageColor !== '#0f0f13'
+              color: hasCustomLightPage
                 ? '#1a1a2e'
-                : 'var(--color-text-primary)',
+                : isDarkPage
+                  ? '#f8fafc'
+                  : 'var(--color-text-primary)',
             }}
           />
 
-          {/* Rich Text Editor */}
+          {/* Active Code Block quick copy */}
+          {editor?.isActive('codeBlock') && (
+            <div className="mb-2 flex justify-end" onClick={e => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={handleCopyCodeBlock}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[11px] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] cursor-pointer shadow-xs"
+              >
+                <Copy size={11} />
+                <span>Copy code</span>
+              </button>
+            </div>
+          )}
+
+          {/* Rich Text Editor (expands infinitely as user types) */}
           <EditorContent editor={editor} />
         </div>
       </div>
 
-      {/* Footer */}
+      {/* Editor Footer */}
       {editor && <EditorFooter editor={editor} saveStatus={saveStatus} />}
     </div>
   );
