@@ -21,15 +21,24 @@ interface UserMenuProps {
   lastSyncedAt?: number | null;
   /** Trigger a manual sync */
   onSyncNow?: () => void;
+  /** Compact mode for sidebar bottom */
+  compact?: boolean;
 }
 
-export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow }: UserMenuProps) {
+function formatLastSync(ts: number, now: number) {
+  const diff = Math.max(0, now - ts);
+  if (diff < 60_000) return 'just now';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
+  return `${Math.floor(diff / 3_600_000)}h ago`;
+}
+
+export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow, compact = false }: UserMenuProps) {
   const { user, signOut } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close on click outside
   useEffect(() => {
     if (!open) return;
     const handler = (e: MouseEvent) => {
@@ -41,7 +50,6 @@ export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow }: UserM
     return () => document.removeEventListener('mousedown', handler);
   }, [open]);
 
-  // Close on Escape
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
@@ -50,6 +58,11 @@ export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow }: UserM
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [open]);
+
+  const handleToggle = () => {
+    setNow(Date.now());
+    setOpen(prev => !prev);
+  };
 
   const handleSignOut = async () => {
     setOpen(false);
@@ -85,18 +98,10 @@ export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow }: UserM
             ? 'Offline'
             : 'Sync';
 
-  const formatLastSync = (ts: number) => {
-    const diff = Date.now() - ts;
-    if (diff < 60_000) return 'just now';
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m ago`;
-    return `${Math.floor(diff / 3_600_000)}h ago`;
-  };
-
   return (
     <div ref={menuRef} className="relative">
-      {/* Trigger */}
       <button
-        onClick={() => setOpen(!open)}
+        onClick={handleToggle}
         className={cn(
           'flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-md)] transition-colors cursor-pointer',
           'hover:bg-[var(--color-bg-hover)]',
@@ -104,32 +109,34 @@ export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow }: UserM
         )}
       >
         {user.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={user.avatarUrl}
             alt={user.displayName ?? user.email}
-            className="w-6 h-6 rounded-full object-cover"
+            className="w-6 h-6 rounded-full object-cover shrink-0"
           />
         ) : (
-          <div className="w-6 h-6 rounded-full bg-[var(--color-accent)] flex items-center justify-center text-[10px] font-bold text-white">
+          <div className="w-6 h-6 rounded-full bg-[var(--color-accent)] flex items-center justify-center text-[10px] font-bold text-white shrink-0">
             {initials}
           </div>
         )}
-        <ChevronDown
-          size={14}
-          className={cn(
-            'text-[var(--color-text-muted)] transition-transform duration-200',
-            open && 'rotate-180'
-          )}
-        />
+        {!compact && (
+          <ChevronDown
+            size={14}
+            className={cn(
+              'text-[var(--color-text-muted)] transition-transform duration-200',
+              open && 'rotate-180'
+            )}
+          />
+        )}
       </button>
 
-      {/* Dropdown */}
       {open && (
         <div className="absolute right-0 top-full mt-2 w-64 bg-[var(--color-surface-raised)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-lg animate-fade-in z-50 overflow-hidden">
-          {/* User info */}
           <div className="px-4 py-3 border-b border-[var(--color-border)]">
             <div className="flex items-center gap-3">
               {user.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={user.avatarUrl}
                   alt=""
@@ -153,7 +160,6 @@ export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow }: UserM
             </div>
           </div>
 
-          {/* Sync section */}
           <div className="px-4 py-3 border-b border-[var(--color-border)]">
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
@@ -178,12 +184,11 @@ export function UserMenu({ syncStatus = 'idle', lastSyncedAt, onSyncNow }: UserM
             </div>
             {lastSyncedAt && (
               <p className="text-[10px] text-[var(--color-text-muted)]">
-                Last synced {formatLastSync(lastSyncedAt)}
+                Last synced {formatLastSync(lastSyncedAt, now)}
               </p>
             )}
           </div>
 
-          {/* Actions */}
           <div className="p-1.5">
             <button
               onClick={handleSignOut}
