@@ -6,6 +6,9 @@ import { useBooks, useChapters, useChapterNotes } from '@/frontend/hooks/useBook
 import { createBook, createChapter, deleteBook, deleteChapter, updateBook, updateChapter, getChapters } from '@/lib/db/books';
 import { createNote, deleteNote, updateNote } from '@/lib/db/notes';
 import { ChevronRight, ChevronDown, Plus, Book as BookIcon, Folder, FileText, Trash2, Pencil, Download, Loader2 } from 'lucide-react';
+import type { JSONContent } from '@tiptap/react';
+import type { Book, Chapter } from '@/shared/types/book';
+import type { Note } from '@/shared/types/note';
 import { cn } from '@/shared/utils';
 import { Modal } from '@/frontend/components/ui/Modal';
 import { Button } from '@/frontend/components/ui/Button';
@@ -16,11 +19,11 @@ import { AppearanceMenu } from '@/frontend/components/ui/AppearanceMenu';
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
-/** Convert a Tiptap JSONContent tree → simple HTML string for pdf rendering */
-function jsonContentToHtml(content: any): string {
+/** Convert a Tiptap JSONContent tree -> simple HTML string for pdf rendering */
+function jsonContentToHtml(content: JSONContent | undefined): string {
   if (!content) return '';
 
-  const renderNode = (node: any): string => {
+  const renderNode = (node: JSONContent): string => {
     if (!node) return '';
 
     switch (node.type) {
@@ -29,7 +32,7 @@ function jsonContentToHtml(content: any): string {
       case 'paragraph':
         return `<p>${(node.content ?? []).map(renderNode).join('')}</p>`;
       case 'heading': {
-        const level = node.attrs?.level ?? 1;
+        const level = Number(node.attrs?.level ?? 1);
         return `<h${level}>${(node.content ?? []).map(renderNode).join('')}</h${level}>`;
       }
       case 'bulletList':
@@ -47,7 +50,7 @@ function jsonContentToHtml(content: any): string {
       case 'hardBreak':
         return '<br/>';
       case 'image':
-        return `<img src="${node.attrs?.src ?? ''}" alt="${node.attrs?.alt ?? ''}" style="max-width:100%"/>`;
+        return `<img src="${String(node.attrs?.src ?? '')}" alt="${String(node.attrs?.alt ?? '')}" style="max-width:100%"/>`;
       case 'text': {
         let text: string = node.text ?? '';
         // escape HTML entities
@@ -60,7 +63,7 @@ function jsonContentToHtml(content: any): string {
               case 'underline': text = `<u>${text}</u>`; break;
               case 'strike': text = `<s>${text}</s>`; break;
               case 'code': text = `<code>${text}</code>`; break;
-              case 'link': text = `<a href="${mark.attrs?.href ?? '#'}">${text}</a>`; break;
+              case 'link': text = `<a href="${String(mark.attrs?.href ?? '#')}">${text}</a>`; break;
               case 'highlight': text = `<mark>${text}</mark>`; break;
             }
           }
@@ -76,7 +79,7 @@ function jsonContentToHtml(content: any): string {
 }
 
 /** Generate a single PDF blob from a note's content */
-async function noteToPdfBlob(note: { title: string; content: any }): Promise<Blob> {
+async function noteToPdfBlob(note: { title: string; content: JSONContent }): Promise<Blob> {
   const html2pdf = (await import('html2pdf.js')).default;
 
   const htmlBody = jsonContentToHtml(note.content);
@@ -131,16 +134,17 @@ export function BookList() {
 
   return (
     <div className="flex flex-col mt-4">
-      <div className="flex items-center justify-between px-4 py-2 group">
+      <div className="flex items-center justify-between px-4 py-2">
         <h3 className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">
           Books
         </h3>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="opacity-0 group-hover:opacity-100 p-1 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-all cursor-pointer rounded hover:bg-[var(--color-bg-hover)]"
+          className="flex items-center gap-1 text-xs text-[var(--color-text-muted)] hover:text-[var(--color-accent)] transition-colors cursor-pointer"
           title="New Book"
         >
-          <Plus size={14} />
+          <Plus size={12} />
+          <span>Add book</span>
         </button>
       </div>
 
@@ -182,7 +186,7 @@ export function BookList() {
 
 // ── BookItem ─────────────────────────────────────────────────────────
 
-function BookItem({ book, isExpanded, onToggle, onExpand }: { book: any; isExpanded: boolean; onToggle: () => void; onExpand: () => void }) {
+function BookItem({ book, isExpanded, onToggle, onExpand }: { book: Book; isExpanded: boolean; onToggle: () => void; onExpand: () => void }) {
   const chapters = useChapters(book.id);
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
 
@@ -385,7 +389,7 @@ function BookItem({ book, isExpanded, onToggle, onExpand }: { book: any; isExpan
 
       <Modal isOpen={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Delete Book">
         <p className="text-sm text-[var(--color-text-secondary)] mb-6">
-          Are you sure you want to delete "{book.title}" and all its chapters/notes?
+          Are you sure you want to delete &ldquo;{book.title}&rdquo; and all its chapters/notes?
         </p>
         <div className="flex justify-end gap-3">
           <Button variant="ghost" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
@@ -407,9 +411,9 @@ function BookItem({ book, isExpanded, onToggle, onExpand }: { book: any; isExpan
 
 // ── ChapterItem ──────────────────────────────────────────────────────
 
-function ChapterItem({ chapter, isExpanded, onToggle, onExpand }: { chapter: any; isExpanded: boolean; onToggle: () => void; onExpand: () => void }) {
+function ChapterItem({ chapter, isExpanded, onToggle, onExpand }: { chapter: Chapter; isExpanded: boolean; onToggle: () => void; onExpand: () => void }) {
   const notes = useChapterNotes(chapter.id);
-  const { selectedNoteId, setSelectedNoteId, setSidebarOpen } = useAppState();
+  const { selectedNoteId, setSelectedNoteId } = useAppState();
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showDeleteNoteModal, setShowDeleteNoteModal] = useState<string | null>(null);
@@ -580,7 +584,7 @@ function ChapterItem({ chapter, isExpanded, onToggle, onExpand }: { chapter: any
 
       <Modal isOpen={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Delete Chapter">
         <p className="text-sm text-[var(--color-text-secondary)] mb-6">
-          Are you sure you want to delete "{chapter.title}" and its notes?
+          Are you sure you want to delete &ldquo;{chapter.title}&rdquo; and its notes?
         </p>
         <div className="flex justify-end gap-3">
           <Button variant="ghost" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
@@ -612,7 +616,7 @@ function ChapterItem({ chapter, isExpanded, onToggle, onExpand }: { chapter: any
 
 // ── ChapterNoteItem ──────────────────────────────────────────────────
 
-function ChapterNoteItem({ note, setShowDeleteNoteModal }: { note: any, setShowDeleteNoteModal: (id: string) => void }) {
+function ChapterNoteItem({ note, setShowDeleteNoteModal }: { note: Note; setShowDeleteNoteModal: (id: string) => void }) {
   const { selectedNoteId, setSelectedNoteId, setSidebarOpen } = useAppState();
   const menu = useContextMenu();
 
