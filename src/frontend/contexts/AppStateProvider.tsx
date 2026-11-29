@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS } from '@/shared/types/settings';
 import { LS_KEYS } from '@/shared/constants';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+export type RightPanelTab = 'rough' | 'sticky' | 'outline';
 
 interface AppStateContextValue {
   selectedNoteId: string | null;
@@ -13,6 +14,16 @@ interface AppStateContextValue {
   sidebarOpen: boolean;
   setSidebarOpen: (open: boolean) => void;
   toggleSidebar: () => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebarCollapsed: () => void;
+  rightPanelOpen: boolean;
+  setRightPanelOpen: (open: boolean) => void;
+  toggleRightPanel: () => void;
+  rightPanelTab: RightPanelTab;
+  setRightPanelTab: (tab: RightPanelTab) => void;
+  activeCollectionId: string | null;
+  setActiveCollectionId: (id: string | null) => void;
   roughWorkOpen: boolean;
   setRoughWorkOpen: (open: boolean) => void;
   toggleRoughWork: () => void;
@@ -20,12 +31,19 @@ interface AppStateContextValue {
   setSaveStatus: (status: SaveStatus) => void;
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
+  shortcutsOpen: boolean;
+  setShortcutsOpen: (open: boolean) => void;
   editorSettings: EditorSettings;
   setEditorSettings: (settings: EditorSettings) => void;
 }
 
 const AppStateContext = createContext<AppStateContextValue | undefined>(undefined);
 const EDITOR_SETTINGS_EVENT = 'writebox-editor-settings-change';
+const SIDEBAR_COLLAPSED_KEY = 'writebox-sidebar-collapsed';
+const SIDEBAR_COLLAPSED_EVENT = 'writebox-sidebar-collapsed-change';
+const RIGHT_PANEL_KEY = 'writebox-right-panel-open';
+const RIGHT_PANEL_EVENT = 'writebox-right-panel-change';
+
 let cachedEditorSettings = DEFAULT_SETTINGS.editor;
 let cachedEditorSettingsRaw: string | null | undefined;
 
@@ -57,26 +75,103 @@ function subscribeToEditorSettings(callback: () => void) {
   };
 }
 
+function getStoredSidebarCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function subscribeToSidebarCollapsed(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener(SIDEBAR_COLLAPSED_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(SIDEBAR_COLLAPSED_EVENT, callback);
+  };
+}
+
+function getStoredRightPanelOpen(): boolean {
+  try {
+    const saved = localStorage.getItem(RIGHT_PANEL_KEY);
+    if (saved === 'false') return false;
+    return true; // Open by default on desktop
+  } catch {
+    return true;
+  }
+}
+
+function subscribeToRightPanelOpen(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener(RIGHT_PANEL_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(RIGHT_PANEL_EVENT, callback);
+  };
+}
+
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [rightPanelTab, setRightPanelTab] = useState<RightPanelTab>('rough');
+  const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
   const editorSettings = useSyncExternalStore(
     subscribeToEditorSettings,
     getStoredEditorSettings,
     () => DEFAULT_SETTINGS.editor
   );
 
-  const [roughWorkOpen, setRoughWorkOpen] = useState(false);
+  const sidebarCollapsed = useSyncExternalStore(
+    subscribeToSidebarCollapsed,
+    getStoredSidebarCollapsed,
+    () => false
+  );
+
+  const rightPanelOpen = useSyncExternalStore(
+    subscribeToRightPanelOpen,
+    getStoredRightPanelOpen,
+    () => true
+  );
+
+  const setSidebarCollapsed = useCallback((collapsed: boolean) => {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(collapsed));
+      window.dispatchEvent(new Event(SIDEBAR_COLLAPSED_EVENT));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed(!getStoredSidebarCollapsed());
+  }, [setSidebarCollapsed]);
+
+  const setRightPanelOpen = useCallback((open: boolean) => {
+    try {
+      localStorage.setItem(RIGHT_PANEL_KEY, String(open));
+      window.dispatchEvent(new Event(RIGHT_PANEL_EVENT));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const toggleRightPanel = useCallback(() => {
+    setRightPanelOpen(!getStoredRightPanelOpen());
+  }, [setRightPanelOpen]);
 
   const toggleSidebar = useCallback(() => {
     setSidebarOpen(prev => !prev);
   }, []);
 
   const toggleRoughWork = useCallback(() => {
-    setRoughWorkOpen(prev => !prev);
-  }, []);
+    setRightPanelTab('rough');
+    setRightPanelOpen(!getStoredRightPanelOpen());
+  }, [setRightPanelOpen]);
 
   const setEditorSettings = useCallback((settings: EditorSettings) => {
     const serialized = JSON.stringify(settings);
@@ -94,13 +189,25 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         sidebarOpen,
         setSidebarOpen,
         toggleSidebar,
-        roughWorkOpen,
-        setRoughWorkOpen,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        toggleSidebarCollapsed,
+        rightPanelOpen,
+        setRightPanelOpen,
+        toggleRightPanel,
+        rightPanelTab,
+        setRightPanelTab,
+        activeCollectionId,
+        setActiveCollectionId,
+        roughWorkOpen: rightPanelOpen && rightPanelTab === 'rough',
+        setRoughWorkOpen: setRightPanelOpen,
         toggleRoughWork,
         saveStatus,
         setSaveStatus,
         searchOpen,
         setSearchOpen,
+        shortcutsOpen,
+        setShortcutsOpen,
         editorSettings,
         setEditorSettings,
       }}
