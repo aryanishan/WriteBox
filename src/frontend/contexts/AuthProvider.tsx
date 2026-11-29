@@ -43,21 +43,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const supabaseRef = useRef(createClient());
 
-  // Restore cached user immediately to avoid flash
-  useEffect(() => {
-    try {
-      const cached = localStorage.getItem(LS_KEYS.AUTH_USER);
-      if (cached) {
-        setUser(JSON.parse(cached) as AuthUser);
-      }
-    } catch {
-      // Ignore
-    }
-  }, []);
-
   // Listen for auth state changes
   useEffect(() => {
     const supabase = supabaseRef.current;
+
+    // Restore cached user asynchronously on initial tick if needed
+    queueMicrotask(() => {
+      try {
+        const cached = localStorage.getItem(LS_KEYS.AUTH_USER);
+        if (cached) {
+          setUser(prev => prev ?? (JSON.parse(cached) as AuthUser));
+        }
+      } catch {
+        // Ignore
+      }
+    });
 
     // Get initial session
     supabase.auth
