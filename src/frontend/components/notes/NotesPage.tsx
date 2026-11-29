@@ -1,17 +1,33 @@
 'use client';
 
 import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import type { Editor } from '@tiptap/react';
 import { Sidebar } from '@/frontend/components/sidebar/Sidebar';
 import { NoteEditor } from '@/frontend/components/editor/NoteEditor';
-import { RoughWorkPanel } from '@/frontend/components/editor/RoughWorkPanel';
+import { RightWorkspacePanel } from '@/frontend/components/editor/RightWorkspacePanel';
 import { SearchBar } from '@/frontend/components/search/SearchBar';
 import { useAppState } from '@/frontend/contexts/AppStateProvider';
 import { useKeyboardShortcuts } from '@/frontend/hooks/useKeyboardShortcuts';
 import { useOnlineStatus } from '@/frontend/hooks/useOnlineStatus';
 import { useCloudSync } from '@/frontend/hooks/useCloudSync';
 import { useAuth } from '@/frontend/contexts/AuthProvider';
+import { useNote } from '@/frontend/hooks/useNotes';
 import { createNote } from '@/lib/db/notes';
-import { Search, Menu, Wifi, WifiOff, Settings, Sun, Moon, Cloud, Maximize, Minimize } from 'lucide-react';
+import { syncNoteToDrive } from '@/lib/google-drive/sync';
+import {
+  Search,
+  Menu,
+  Wifi,
+  WifiOff,
+  Settings,
+  Sun,
+  Moon,
+  Cloud,
+  Maximize,
+  Minimize,
+  PanelRightOpen,
+  PanelRightClose,
+} from 'lucide-react';
 import type { NoteFilter } from '@/shared/types/note';
 import { useGoogleDrive } from '@/frontend/contexts/GoogleDriveProvider';
 import { UserMenu, SignInButton } from '@/frontend/components/auth/UserMenu';
@@ -21,18 +37,23 @@ import { useTheme } from '@/frontend/contexts/ThemeProvider';
 
 export function NotesPage() {
   const {
+    selectedNoteId,
     setSelectedNoteId,
     sidebarOpen,
     setSidebarOpen,
     setSearchOpen,
+    rightPanelOpen,
+    toggleRightPanel,
   } = useAppState();
-  const { isConnected } = useGoogleDrive();
+  const note = useNote(selectedNoteId);
+  const { isConnected, driveState } = useGoogleDrive();
   const { resolvedTheme, setTheme } = useTheme();
   const { user } = useAuth();
   const isOnline = useOnlineStatus();
   const { syncStatus, lastSyncedAt, syncNow } = useCloudSync();
   const [activeFilter, setActiveFilter] = useState<NoteFilter>('all');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
 
   // Keep state in sync when user exits fullscreen via Escape or browser UI
   useEffect(() => {
@@ -54,8 +75,8 @@ export function NotesPage() {
   }, []);
 
   const handleNewNote = useCallback(async () => {
-    const note = await createNote();
-    setSelectedNoteId(note.id);
+    const created = await createNote();
+    setSelectedNoteId(created.id);
     toast.success('New note created');
   }, [setSelectedNoteId]);
 
@@ -65,7 +86,7 @@ export function NotesPage() {
     toast.success('Saved locally');
   }, []);
 
-  const handleSyncDrive = useCallback(() => {
+  const handleSyncDrive = useCallback(async () => {
     if (!isConnected) {
       toast.error('Google Drive not connected. Go to Settings to connect.');
       return;
@@ -74,13 +95,19 @@ export function NotesPage() {
       toast.error('You are offline. Sync will be available when you reconnect.');
       return;
     }
-    const sync = (window as unknown as Record<string, () => Promise<void>>).__writeboxSyncNow;
-    if (!sync) {
+    if (!note) {
       toast.error('Select a note to sync');
       return;
     }
-    void sync();
-  }, [isConnected, isOnline]);
+    const toastId = toast.loading('Syncing note to Google Drive…');
+    try {
+      const ok = await syncNoteToDrive(note, driveState);
+      if (ok) toast.success('Synced to Google Drive', { id: toastId });
+      else toast.error('Google Drive sync failed', { id: toastId });
+    } catch {
+      toast.error('Google Drive sync failed', { id: toastId });
+    }
+  }, [isConnected, isOnline, note, driveState]);
 
   const handleSearch = useCallback(() => {
     setSearchOpen(true);
@@ -117,15 +144,15 @@ export function NotesPage() {
 
   return (
     <div className="h-screen flex overflow-hidden bg-[var(--color-bg-primary)]">
-      {/* Sidebar (Full Height) */}
+      {/* Left Sidebar (Manually Collapsible) */}
       <Sidebar
         activeFilter={activeFilter}
         onFilterChange={setActiveFilter}
       />
 
-      {/* Main Content Area */}
-      <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Top Header */}
+      {/* Middle Content Area (Navbar + Upper Tools + Writing Place + Status Bar) */}
+      <div className="flex flex-1 flex-col overflow-hidden min-w-0">
+        {/* Top Header (Kept same as original navbar) */}
         <header className="flex items-center justify-between px-4 py-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] shrink-0">
           <div className="flex items-center gap-2">
             {/* Mobile hamburger */}
@@ -198,11 +225,22 @@ export function NotesPage() {
             ) : (
               <SignInButton />
             )}
+
+            {/* Right Sidebar Toggle (mobile & desktop) */}
+            <button
+              type="button"
+              onClick={toggleRightPanel}
+              title={rightPanelOpen ? 'Collapse right sidebar' : 'Open Rough Work / Stickies / Outline'}
+              aria-label="Toggle right sidebar"
+              className="p-1.5 rounded-[var(--radius-sm)] text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] transition-colors cursor-pointer"
+            >
+              {rightPanelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
+            </button>
           </div>
         </header>
 
-        {/* Note Editor */}
-        <NoteEditor />
+        {/* Note Editor (Upper Toolbar + Middle Writing Area) */}
+        <NoteEditor onEditorReady={setActiveEditor} />
 
         {/* Status Bar */}
         <footer className="flex items-center justify-between px-4 py-1.5 border-t border-[var(--color-border)] bg-[var(--color-surface)] text-xs text-[var(--color-text-muted)] shrink-0">
@@ -223,12 +261,11 @@ export function NotesPage() {
         </footer>
       </div>
 
-      {/* Rough Work Panel */}
-      <RoughWorkPanel />
+      {/* Right Collapsible Sidebar (Rough Work / Sticky Notes / Outline) */}
+      <RightWorkspacePanel editor={activeEditor} />
 
       {/* Search Overlay */}
       <SearchBar />
     </div>
   );
 }
-
