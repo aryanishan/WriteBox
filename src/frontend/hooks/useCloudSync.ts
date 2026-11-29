@@ -15,10 +15,6 @@ interface UseCloudSyncReturn {
 
 /**
  * Hook that manages automatic cloud sync with Supabase.
- *
- * - Syncs when the user logs in
- * - Syncs when the app regains focus (visibility change)
- * - Exposes `syncNow` for manual sync
  */
 export function useCloudSync(): UseCloudSyncReturn {
   const { user } = useAuth();
@@ -56,15 +52,19 @@ export function useCloudSync(): UseCloudSyncReturn {
   // Sync when user logs in (userId changes)
   useEffect(() => {
     if (!user) {
-      setSyncStatus('idle');
-      setLastSyncedAt(null);
       prevUserIdRef.current = null;
+      queueMicrotask(() => {
+        setSyncStatus('idle');
+        setLastSyncedAt(null);
+      });
       return;
     }
 
     if (prevUserIdRef.current !== user.id) {
       prevUserIdRef.current = user.id;
-      void doSync();
+      queueMicrotask(() => {
+        void doSync();
+      });
     }
   }, [user, doSync]);
 
