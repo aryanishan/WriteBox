@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from '@/frontend/contexts/ThemeProvider';
 import { FileText, PenLine, Sun, Moon, ChevronRight } from 'lucide-react';
+import { BrandLogo } from '@/frontend/components/ui/BrandLogo';
 
 const emptySubscribe = () => () => {};
 
@@ -50,11 +51,9 @@ export default function Home() {
 
       <main className="launcher-main">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[var(--color-accent)] flex items-center justify-center shadow-sm">
-            <PenLine size={20} className="text-white" />
-          </div>
+          <BrandLogo size="lg" />
           <div>
-            <h1 className="launcher-brand">WriteBox</h1>
+            <h1 className="launcher-brand">ScratchPen</h1>
             <p className="text-xs text-[var(--color-text-tertiary)]">
               Infinite canvas &amp; structured notes
             </p>
