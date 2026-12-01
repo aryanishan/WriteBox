@@ -1,4 +1,4 @@
-export const APP_NAME = 'WriteBox';
+export const APP_NAME = 'ScratchPen';
 export const APP_DESCRIPTION = 'Offline-first note-taking with optional Google Drive sync';
 
 /** Google Drive folder name where notes are stored */
