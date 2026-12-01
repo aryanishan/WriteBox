@@ -463,7 +463,7 @@ export function RightWorkspacePanel({ editor }: RightWorkspacePanelProps) {
     ctx.fillRect(0, 0, tmp.width, tmp.height);
     ctx.drawImage(canvas, 0, 0);
     const a = document.createElement('a');
-    a.download = `writebox-rough-${Date.now()}.png`;
+    a.download = `scratchpen-rough-${Date.now()}.png`;
     a.href = tmp.toDataURL('image/png');
     a.click();
     toast.success('Rough work exported as PNG');
