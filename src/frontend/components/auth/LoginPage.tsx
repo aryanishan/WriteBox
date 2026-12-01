@@ -5,7 +5,8 @@ import { useAuth } from '@/frontend/contexts/AuthProvider';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, PenLine } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
+import { BrandLogo } from '@/frontend/components/ui/BrandLogo';
 
 export function LoginPage() {
   const { signIn, signInWithGoogle, user } = useAuth();
@@ -60,11 +61,9 @@ export function LoginPage() {
       <div className="w-full max-w-md relative animate-slide-up">
         {/* Logo */}
         <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[var(--color-accent)] flex items-center justify-center shadow-md">
-            <PenLine size={20} className="text-white" />
-          </div>
+          <BrandLogo size="lg" className="shadow-md" />
           <span className="text-2xl font-bold text-[var(--color-text-primary)]">
-            WriteBox
+            ScratchPen
           </span>
         </div>
 
