@@ -407,7 +407,7 @@ export function DrawPage() {
     ctx.fillRect(0, 0, tmp.width, tmp.height);
     ctx.drawImage(canvas, 0, 0);
     const link = document.createElement('a');
-    link.download = `writebox-drawing-${Date.now()}.png`;
+    link.download = `scratchpen-drawing-${Date.now()}.png`;
     link.href = tmp.toDataURL('image/png');
     link.click();
   }, [resolvedTheme]);
