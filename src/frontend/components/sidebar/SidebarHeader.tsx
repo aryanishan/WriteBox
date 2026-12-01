@@ -3,6 +3,7 @@
 import React from 'react';
 import { Plus, PenLine, Search, PanelLeftClose } from 'lucide-react';
 import { Button } from '@/frontend/components/ui/Button';
+import { BrandLogo } from '@/frontend/components/ui/BrandLogo';
 import { useAppState } from '@/frontend/contexts/AppStateProvider';
 
 interface SidebarHeaderProps {
@@ -17,11 +18,9 @@ export function SidebarHeader({ onNewNote }: SidebarHeaderProps) {
       {/* Logo & Collapse Button row */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-[var(--radius-md)] bg-[var(--color-accent)] flex items-center justify-center shadow-xs">
-            <PenLine size={14} className="text-white" />
-          </div>
+          <BrandLogo size="sm" />
           <span className="text-[15px] font-bold tracking-tight text-[var(--color-text-primary)]">
-            WriteBox
+            ScratchPen
           </span>
         </div>
 
