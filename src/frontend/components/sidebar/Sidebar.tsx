@@ -13,10 +13,10 @@ import { SidebarNav } from './SidebarNav';
 import { NoteList } from './NoteList';
 import { BookList } from './BookList';
 import { CollectionsList } from './CollectionsList';
+import { BrandLogo } from '@/frontend/components/ui/BrandLogo';
 import type { NoteFilter } from '@/shared/types/note';
 import { cn } from '@/shared/utils';
 import {
-  PenLine,
   Plus,
   Search,
   Home,
@@ -165,9 +165,7 @@ export function Sidebar({ activeFilter, onFilterChange }: SidebarProps) {
                 <PanelLeftOpen size={17} />
               </button>
 
-              <div className="w-8 h-8 rounded-[var(--radius-md)] bg-[var(--color-accent)] flex items-center justify-center shadow-xs">
-                <PenLine size={14} className="text-white" />
-              </div>
+              <BrandLogo size="md" />
 
               <button
                 type="button"
