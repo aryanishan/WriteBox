@@ -2,21 +2,27 @@ import Dexie, { type EntityTable } from 'dexie';
 import type { Note } from '@/shared/types/note';
 import type { Book, Chapter } from '@/shared/types/book';
 import type { Collection } from '@/shared/types/collection';
+import type { WrittenBook } from '@/shared/types/written-book';
+import type { PdfSession } from '@/shared/types/pdf-session';
 
 /**
- * WriteBox IndexedDB database via Dexie.
+ * WriteBox / ScratchPen IndexedDB database via Dexie.
  *
  * Schema:
- *   notes       — primary note storage + optional canvasElements
- *   books       — user books
- *   chapters    — chapters within books
- *   collections — custom user collections
+ *   notes        — primary note storage + optional canvasElements
+ *   books        — user books
+ *   chapters     — chapters within books
+ *   collections  — custom user collections
+ *   writtenBooks — two-page spread books for Book Writing mode
+ *   pdfSessions  — imported PDFs, page drawings, and teacher explanations
  */
 class WriteBoxDB extends Dexie {
   notes!: EntityTable<Note, 'id'>;
   books!: EntityTable<Book, 'id'>;
   chapters!: EntityTable<Chapter, 'id'>;
   collections!: EntityTable<Collection, 'id'>;
+  writtenBooks!: EntityTable<WrittenBook, 'id'>;
+  pdfSessions!: EntityTable<PdfSession, 'id'>;
 
   constructor() {
     super('WriteBoxDB');
@@ -40,6 +46,15 @@ class WriteBoxDB extends Dexie {
       books: 'id, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
       chapters: 'id, bookId, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
       collections: 'id, name, createdAt, updatedAt, isDeleted',
+    });
+
+    this.version(5).stores({
+      notes: 'id, title, updatedAt, createdAt, isFavorite, isDeleted, syncStatus, userId, cloudSyncedAt, chapterId, *collectionIds',
+      books: 'id, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
+      chapters: 'id, bookId, title, updatedAt, createdAt, isDeleted, syncStatus, userId, cloudSyncedAt',
+      collections: 'id, name, createdAt, updatedAt, isDeleted',
+      writtenBooks: 'id, title, createdAt, updatedAt, isDeleted',
+      pdfSessions: 'id, fileName, createdAt, updatedAt, isDeleted',
     });
   }
 }
