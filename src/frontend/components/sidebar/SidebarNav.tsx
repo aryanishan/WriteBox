@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Home, FileText, Star, Clock, Trash2 } from 'lucide-react';
+import { Home, FileText, Star, Clock, Trash2, BookOpen, FileUp } from 'lucide-react';
 import { cn } from '@/shared/utils';
 import type { NoteFilter } from '@/shared/types/note';
 
@@ -34,6 +34,22 @@ export function SidebarNav({ activeFilter, activeCollectionId, onFilterChange }:
       >
         <Home size={15} />
         <span>Home</span>
+      </Link>
+
+      <Link
+        href="/book"
+        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[var(--radius-md)] text-[13px] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)] transition-colors"
+      >
+        <BookOpen size={15} />
+        <span>Book Writing</span>
+      </Link>
+
+      <Link
+        href="/pdf"
+        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-[var(--radius-md)] text-[13px] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)] transition-colors"
+      >
+        <FileUp size={15} />
+        <span>PDF Annotator</span>
       </Link>
 
       {navItems.map(item => {
