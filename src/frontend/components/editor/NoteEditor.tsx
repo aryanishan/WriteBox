@@ -27,7 +27,8 @@ import { useNote } from '@/frontend/hooks/useNotes';
 import { createNote } from '@/lib/db/notes';
 import { EDITOR_WIDTHS } from '@/shared/constants';
 import { Button } from '@/frontend/components/ui/Button';
-import { Copy, PenLine, Plus } from 'lucide-react';
+import { BrandLogo } from '@/frontend/components/ui/BrandLogo';
+import { Copy, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
 const lowlight = createLowlight(common);
@@ -211,9 +212,7 @@ export function NoteEditor({ onEditorReady }: NoteEditorProps) {
     return (
       <div className="flex-1 flex items-center justify-center wb-dotted-bg p-6">
         <div className="max-w-md w-full bg-[var(--color-surface-raised)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-[var(--shadow-panel)] p-8 text-center animate-fade-in">
-          <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-accent-light)] text-[var(--color-accent)] flex items-center justify-center mx-auto mb-4">
-            <PenLine size={24} />
-          </div>
+          <BrandLogo size="lg" className="mx-auto mb-4" />
           <h3 className="text-lg font-semibold text-[var(--color-text-primary)] mb-1.5">
             Select or create a note
           </h3>
