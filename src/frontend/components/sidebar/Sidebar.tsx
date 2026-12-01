@@ -33,6 +33,7 @@ import {
   WifiOff,
   PanelLeftOpen,
   PanelLeftClose,
+  FileUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -225,14 +226,12 @@ export function Sidebar({ activeFilter, onFilterChange }: SidebarProps) {
 
               <div className="w-6 h-px bg-[var(--color-border)] my-0.5" />
 
-              <button
-                type="button"
-                onClick={() => setSidebarCollapsed(false)}
-                className={railBtnClass(false)}
-                title="Books (expand sidebar)"
-              >
+              <Link href="/book" className={railBtnClass(false)} title="Book Writing">
                 <BookOpen size={16} />
-              </button>
+              </Link>
+              <Link href="/pdf" className={railBtnClass(false)} title="PDF Annotator">
+                <FileUp size={16} />
+              </Link>
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
