@@ -33,7 +33,10 @@ export async function getPdfSessions(): Promise<PdfSession[]> {
 export async function updatePdfSession(
   id: string,
   updates: Partial<
-    Pick<PdfSession, 'fileName' | 'annotations' | 'pageExplanations' | 'summaryNotes' | 'keyPoints'>
+    Pick<
+      PdfSession,
+      'fileName' | 'annotations' | 'pageExplanations' | 'summaryNotes' | 'keyPoints' | 'roughWork'
+    >
   >
 ): Promise<void> {
   await db.pdfSessions.update(id, {
