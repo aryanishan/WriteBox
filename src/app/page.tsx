@@ -4,7 +4,15 @@ import React, { useCallback, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from '@/frontend/contexts/ThemeProvider';
-import { FileText, PenLine, Sun, Moon, ChevronRight } from 'lucide-react';
+import {
+  FileText,
+  PenLine,
+  BookOpen,
+  FileUp,
+  Sun,
+  Moon,
+  ChevronRight,
+} from 'lucide-react';
 import { BrandLogo } from '@/frontend/components/ui/BrandLogo';
 
 const emptySubscribe = () => () => {};
@@ -22,13 +30,16 @@ export default function Home() {
     setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
   }, [resolvedTheme, setTheme]);
 
-  // Keyboard shortcuts: N -> Notes, D -> Draw
+  // Keyboard shortcuts: N -> Notes, B -> Book, P -> PDF, D -> Draw
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === 'n' || e.key === 'N') router.push('/notes');
-      if (e.key === 'd' || e.key === 'D') router.push('/draw');
+      const key = e.key.toLowerCase();
+      if (key === 'n') router.push('/notes');
+      if (key === 'b') router.push('/book');
+      if (key === 'p') router.push('/pdf');
+      if (key === 'd') router.push('/draw');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -60,21 +71,46 @@ export default function Home() {
           </div>
         </div>
 
-        <nav className="launcher-nav" aria-label="Choose workspace">
-          <Link href="/notes" className="launcher-option" id="launcher-notes">
-            <FileText size={20} className="launcher-option-icon" strokeWidth={1.5} />
+        {/* Simple 2 Columns x 2 Rows Workspace Grid */}
+        <nav className="launcher-nav-grid" aria-label="Choose workspace">
+          <Link href="/notes" className="launcher-option launcher-card" id="launcher-notes">
+            <FileText size={20} className="launcher-option-icon" strokeWidth={1.6} />
             <div className="launcher-option-body">
               <span className="launcher-option-title">Creative Workspace</span>
               <span className="launcher-option-desc">
-                Rich documents, infinite canvas sketching, books &amp; collections
+                Rich documents, books, collections &amp; rough pad
               </span>
             </div>
             <kbd className="launcher-kbd">N</kbd>
             <ChevronRight size={16} className="launcher-option-arrow" />
           </Link>
 
-          <Link href="/draw" className="launcher-option" id="launcher-draw">
-            <PenLine size={20} className="launcher-option-icon" strokeWidth={1.5} />
+          <Link href="/book" className="launcher-option launcher-card" id="launcher-book">
+            <BookOpen size={20} className="launcher-option-icon" strokeWidth={1.6} />
+            <div className="launcher-option-body">
+              <span className="launcher-option-title">Book Writing</span>
+              <span className="launcher-option-desc">
+                Two-page open book spreads with spine &amp; page turning
+              </span>
+            </div>
+            <kbd className="launcher-kbd">B</kbd>
+            <ChevronRight size={16} className="launcher-option-arrow" />
+          </Link>
+
+          <Link href="/pdf" className="launcher-option launcher-card" id="launcher-pdf">
+            <FileUp size={20} className="launcher-option-icon" strokeWidth={1.6} />
+            <div className="launcher-option-body">
+              <span className="launcher-option-title">PDF Annotator</span>
+              <span className="launcher-option-desc">
+                Import PDFs, draw with markers &amp; explain in sidebar
+              </span>
+            </div>
+            <kbd className="launcher-kbd">P</kbd>
+            <ChevronRight size={16} className="launcher-option-arrow" />
+          </Link>
+
+          <Link href="/draw" className="launcher-option launcher-card" id="launcher-draw">
+            <PenLine size={20} className="launcher-option-icon" strokeWidth={1.6} />
             <div className="launcher-option-body">
               <span className="launcher-option-title">Quick Whiteboard</span>
               <span className="launcher-option-desc">
