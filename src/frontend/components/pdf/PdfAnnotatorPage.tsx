@@ -48,7 +48,9 @@ import {
   Plus,
   Check,
   Wand2,
+  PencilRuler,
 } from 'lucide-react';
+import { PdfRoughPad } from './PdfRoughPad';
 import { toast } from 'sonner';
 
 const MARKER_COLORS = ['#facc15', '#4ade80', '#f472b6', '#60a5fa', '#fb923c', '#ef4444', '#1a1a2e'];
@@ -168,7 +170,7 @@ export function PdfAnnotatorPage() {
   const [color, setColor] = useState('#facc15');
   const [strokeSize, setStrokeSize] = useState(4);
   const [rightOpen, setRightOpen] = useState(true);
-  const [rightTab, setRightTab] = useState<'explain' | 'summary'>('explain');
+  const [rightTab, setRightTab] = useState<'explain' | 'summary' | 'rough'>('explain');
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [extractingText, setExtractingText] = useState(false);
   const [newPointText, setNewPointText] = useState('');
@@ -868,32 +870,45 @@ export function PdfAnnotatorPage() {
         {rightOpen ? (
           <aside className="w-[320px] lg:w-[360px] h-full bg-[var(--sidebar-bg)] border-l border-[var(--color-border)] flex flex-col shrink-0 absolute right-0 md:relative z-30 shadow-[-8px_0_20px_-4px_rgba(0,0,0,0.08)] md:shadow-none">
             <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-              <div className="flex items-center gap-1 bg-[var(--color-bg-tertiary)] p-0.5 rounded-[var(--radius-md)]">
+              <div className="flex items-center gap-0.5 bg-[var(--color-bg-tertiary)] p-0.5 rounded-[var(--radius-md)]">
                 <button
                   type="button"
                   onClick={() => setRightTab('explain')}
                   className={cn(
-                    'flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] text-xs font-medium cursor-pointer transition-colors',
+                    'flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap',
                     rightTab === 'explain'
                       ? 'bg-[var(--color-surface)] text-[var(--color-accent)] shadow-xs'
                       : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                   )}
                 >
-                  <FileText size={13} />
+                  <FileText size={12} />
                   <span>Explain Page</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setRightTab('summary')}
                   className={cn(
-                    'flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] text-xs font-medium cursor-pointer transition-colors',
+                    'flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap',
                     rightTab === 'summary'
                       ? 'bg-[var(--color-surface)] text-[var(--color-accent)] shadow-xs'
                       : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                   )}
                 >
-                  <ListChecks size={13} />
+                  <ListChecks size={12} />
                   <span>Key Points</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab('rough')}
+                  className={cn(
+                    'flex items-center gap-1 px-2 py-1 rounded-[var(--radius-sm)] text-[11px] font-medium cursor-pointer transition-colors whitespace-nowrap',
+                    rightTab === 'rough'
+                      ? 'bg-[var(--color-surface)] text-[var(--color-accent)] shadow-xs'
+                      : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                  )}
+                >
+                  <PencilRuler size={12} />
+                  <span>Rough</span>
                 </button>
               </div>
 
@@ -907,7 +922,17 @@ export function PdfAnnotatorPage() {
               </button>
             </div>
 
-            {!activeSession ? (
+            {rightTab === 'rough' ? (
+              <PdfRoughPad
+                key={activeSession?.id ?? 'default-pdf-rough'}
+                initialData={activeSession?.roughWork}
+                onSave={data => {
+                  if (activeSession) {
+                    void updatePdfSession(activeSession.id, { roughWork: data });
+                  }
+                }}
+              />
+            ) : !activeSession ? (
               <div className="flex-1 flex items-center justify-center p-6 text-center text-xs text-[var(--color-text-muted)]">
                 Import a PDF to write page-by-page explanations and teaching notes here.
               </div>
