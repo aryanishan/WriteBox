@@ -267,7 +267,7 @@ export function SettingsPage() {
             About
           </h2>
           <div className="bg-[var(--color-surface-raised)] border border-[var(--color-border)] rounded-[var(--radius-lg)] p-4">
-            <p className="text-sm font-medium text-[var(--color-text-primary)]">WriteBox</p>
+            <p className="text-sm font-medium text-[var(--color-text-primary)]">ScratchPen</p>
             <p className="text-xs text-[var(--color-text-tertiary)] mt-1">
               Offline-first note-taking with optional Google Drive sync.
             </p>
