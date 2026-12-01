@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { SettingsPage } from '@/frontend/components/settings/SettingsPage';
 
 export const metadata: Metadata = {
-  title: 'Settings — WriteBox',
+  title: 'Settings — ScratchPen',
   description: 'Configure appearance, editor, storage, and Google Drive sync settings.',
 };
 
