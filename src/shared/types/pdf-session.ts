@@ -33,6 +33,30 @@ export interface PdfNextPoint {
   done: boolean;
 }
 
+export interface PdfRoughStroke {
+  tool: 'draw' | 'erase' | 'rect' | 'circle' | 'line';
+  color: string;
+  width: number;
+  points: { x: number; y: number }[];
+  start?: { x: number; y: number };
+  end?: { x: number; y: number };
+}
+
+export interface PdfRoughText {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  fontSize: number;
+}
+
+export interface PdfRoughData {
+  lines: PdfRoughStroke[];
+  texts: PdfRoughText[];
+  pageColor: string;
+}
+
 export interface PdfSession {
   id: string;
   fileName: string;
@@ -47,6 +71,8 @@ export interface PdfSession {
   summaryNotes: string;
   /** Key points to explain checklist */
   keyPoints: PdfNextPoint[];
+  /** Rough scratchpad work for understanding/explaining this PDF */
+  roughWork?: PdfRoughData;
   createdAt: number;
   updatedAt: number;
   isDeleted: boolean;
