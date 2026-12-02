@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
+import type { PDFDocumentProxy, PDFDocumentLoadingTask } from 'pdfjs-dist';
 import { db } from '@/lib/db/dexie';
 import {
   createPdfSession,
@@ -13,7 +14,6 @@ import { useTheme } from '@/frontend/contexts/ThemeProvider';
 import { BrandLogo } from '@/frontend/components/ui/BrandLogo';
 import type {
   PdfNextPoint,
-  PdfPoint,
   PdfSession,
   PdfStroke,
   PdfTool,
@@ -39,6 +39,7 @@ import {
   ChevronRight,
   ZoomIn,
   ZoomOut,
+  Maximize2,
   PanelRightClose,
   PanelRightOpen,
   Sun,
@@ -50,110 +51,32 @@ import {
   Wand2,
   PencilRuler,
 } from 'lucide-react';
-import { PdfRoughPad } from './PdfRoughPad';
 import { toast } from 'sonner';
+import { PdfRoughPad } from './PdfRoughPad';
+import { PdfPageCanvas, renderPdfStroke } from './PdfPageCanvas';
 
-const MARKER_COLORS = ['#facc15', '#4ade80', '#f472b6', '#60a5fa', '#fb923c', '#ef4444', '#1a1a2e'];
+const MARKER_COLORS = [
+  '#facc15', // highlighter yellow
+  '#4ade80', // highlighter green
+  '#f472b6', // highlighter pink
+  '#38bdf8', // sky blue
+  '#fb923c', // orange
+  '#ef4444', // red pen
+  '#111827', // ink black
+];
 
-function drawArrowhead(
-  ctx: CanvasRenderingContext2D,
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  width: number
-) {
-  const headLen = Math.max(width * 3.5, 12);
-  const angle = Math.atan2(to.y - from.y, to.x - from.x);
-  ctx.beginPath();
-  ctx.moveTo(to.x, to.y);
-  ctx.lineTo(
-    to.x - headLen * Math.cos(angle - Math.PI / 6.5),
-    to.y - headLen * Math.sin(angle - Math.PI / 6.5)
-  );
-  ctx.moveTo(to.x, to.y);
-  ctx.lineTo(
-    to.x - headLen * Math.cos(angle + Math.PI / 6.5),
-    to.y - headLen * Math.sin(angle + Math.PI / 6.5)
-  );
-  ctx.stroke();
-}
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 10.0;
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10];
+const ZOOM_PRESETS = [0.5, 1, 1.5, 2, 3, 5, 7.5, 10];
+const DEFAULT_BASE_SIZE = { width: 612, height: 792 };
 
-function renderPdfStroke(
-  ctx: CanvasRenderingContext2D,
-  s: PdfStroke,
-  w: number,
-  h: number
-) {
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = s.color;
-  ctx.fillStyle = s.color;
-  ctx.globalAlpha = s.opacity;
-  ctx.lineWidth = s.width;
-
-  const toPx = (p: PdfPoint) => ({ x: p.x * w, y: p.y * h });
-
-  if ((s.tool === 'line' || s.tool === 'arrow') && s.start && s.end) {
-    const p1 = toPx(s.start);
-    const p2 = toPx(s.end);
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
-    ctx.stroke();
-    if (s.tool === 'arrow') {
-      drawArrowhead(ctx, p1, p2, s.width);
-    }
-  } else if (s.tool === 'rect' && s.start && s.end) {
-    const p1 = toPx(s.start);
-    const p2 = toPx(s.end);
-    ctx.strokeRect(
-      Math.min(p1.x, p2.x),
-      Math.min(p1.y, p2.y),
-      Math.abs(p2.x - p1.x),
-      Math.abs(p2.y - p1.y)
-    );
-  } else if (s.tool === 'circle' && s.start && s.end) {
-    const p1 = toPx(s.start);
-    const p2 = toPx(s.end);
-    const cx = (p1.x + p2.x) / 2;
-    const cy = (p1.y + p2.y) / 2;
-    const rx = Math.abs(p2.x - p1.x) / 2;
-    const ry = Math.abs(p2.y - p1.y) / 2;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, Math.max(rx, 1), Math.max(ry, 1), 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (s.points.length === 1) {
-    const p0 = toPx(s.points[0]);
-    ctx.beginPath();
-    ctx.arc(p0.x, p0.y, s.width / 2, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (s.points.length > 1) {
-    const pts = s.points.map(toPx);
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const mx = (pts[i].x + pts[i + 1].x) / 2;
-      const my = (pts[i].y + pts[i + 1].y) / 2;
-      ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
-    }
-    ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
-    ctx.stroke();
-  }
-
-  ctx.restore();
-}
-
-function hitTestPdfStroke(stroke: PdfStroke, pt: PdfPoint, threshold = 0.02): boolean {
-  if (stroke.start && stroke.end) {
-    const minX = Math.min(stroke.start.x, stroke.end.x) - threshold;
-    const maxX = Math.max(stroke.start.x, stroke.end.x) + threshold;
-    const minY = Math.min(stroke.start.y, stroke.end.y) - threshold;
-    const maxY = Math.max(stroke.start.y, stroke.end.y) + threshold;
-    return pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY;
-  }
-  return stroke.points.some(
-    p => Math.hypot(p.x - pt.x, p.y - pt.y) <= threshold
-  );
+interface ZoomAnchor {
+  pageNum: number;
+  normX: number;
+  normY: number;
+  offsetXInVp: number;
+  offsetYInVp: number;
 }
 
 export function PdfAnnotatorPage() {
@@ -165,7 +88,9 @@ export function PdfAnnotatorPage() {
 
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [zoom, setZoom] = useState(1.15);
+  const [editingPageInput, setEditingPageInput] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1.1);
+  const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [tool, setTool] = useState<PdfTool>('marker');
   const [color, setColor] = useState('#facc15');
   const [strokeSize, setStrokeSize] = useState(4);
@@ -175,22 +100,41 @@ export function PdfAnnotatorPage() {
   const [extractingText, setExtractingText] = useState(false);
   const [newPointText, setNewPointText] = useState('');
   const [redoMap, setRedoMap] = useState<Record<number, PdfStroke[]>>({});
-  const [laserPos, setLaserPos] = useState<{ x: number; y: number } | null>(null);
+  const [spacePressed, setSpacePressed] = useState(false);
 
+  // Loaded PDF document + lazy page dimensions + near-viewport virtualization
+  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  const [defaultPageSize, setDefaultPageSize] = useState<{ width: number; height: number }>(
+    DEFAULT_BASE_SIZE
+  );
+  const [pageSizes, setPageSizes] = useState<Record<number, { width: number; height: number }>>({});
+  const [nearPages, setNearPages] = useState<Set<number>>(() => new Set([1, 2]));
+
+  // Cross-page optimistic ink map keyed by `${sessionId}:${pageNum}`
+  const [optimisticByPage, setOptimisticByPage] = useState<Record<string, PdfStroke[]>>({});
+  const optimisticByPageRef = useRef<Record<string, PdfStroke[]>>({});
+
+  // Local text draft for smooth typing in Explain Page
+  const [explanationDraft, setExplanationDraft] = useState('');
+  const explanationSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const viewportRef = useRef<HTMLElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pdfCanvasRef = useRef<HTMLCanvasElement>(null);
-  const drawCanvasRef = useRef<HTMLCanvasElement>(null);
-  const pageSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
-  const draftStrokeRef = useRef<PdfStroke | null>(null);
-  const isDrawingRef = useRef(false);
+  const zoomMenuRef = useRef<HTMLDivElement>(null);
+  const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
+  const suppressScrollSyncUntilRef = useRef(0);
+  const scrollRafRef = useRef(0);
 
-  // Loaded PDFDocumentProxy cached in ref
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pdfDocRef = useRef<any>(null);
+  const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const loadedDocSessionIdRef = useRef<string | null>(null);
+  const activePdfDataRef = useRef<ArrayBuffer | null>(null);
 
   const activeSession: PdfSession | null =
     sessions?.find(s => s.id === selectedSessionId) ?? sessions?.[0] ?? null;
+
+  const activeSessionId = activeSession?.id ?? null;
 
   useEffect(() => {
     if (sessions && sessions.length > 0 && !selectedSessionId) {
@@ -198,100 +142,363 @@ export function PdfAnnotatorPage() {
     }
   }, [sessions, selectedSessionId]);
 
-  // Draw annotations onto the transparent overlay canvas
-  const redrawAnnotations = useCallback(() => {
-    const drawCanvas = drawCanvasRef.current;
-    const { width, height } = pageSizeRef.current;
-    if (!drawCanvas || width === 0 || height === 0) return;
-    const ctx = drawCanvas.getContext('2d');
-    if (!ctx) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    if (drawCanvas.width !== Math.round(width * dpr) || drawCanvas.height !== Math.round(height * dpr)) {
-      drawCanvas.width = Math.round(width * dpr);
-      drawCanvas.height = Math.round(height * dpr);
-    }
-
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-
-    const pageStrokes = activeSession?.annotations[currentPage] ?? [];
-    for (const s of pageStrokes) {
-      renderPdfStroke(ctx, s, width, height);
-    }
-    if (draftStrokeRef.current) {
-      renderPdfStroke(ctx, draftStrokeRef.current, width, height);
-    }
-    ctx.restore();
-  }, [activeSession, currentPage]);
-
-  // Load & render active PDF page with pdfjs-dist
   useEffect(() => {
-    if (!activeSession) return;
-    let cancelled = false;
+    activePdfDataRef.current = activeSession?.pdfData ?? null;
+  }, [activeSessionId, activeSession?.pdfData]);
 
-    const renderPage = async () => {
+  // Sync explanationDraft when page or session switches
+  const pageKey = `${activeSessionId ?? 'none'}:${currentPage}`;
+  const syncedExplainKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (syncedExplainKeyRef.current !== pageKey) {
+      syncedExplainKeyRef.current = pageKey;
+      queueMicrotask(() => {
+        setExplanationDraft(activeSession?.pageExplanations[currentPage] ?? '');
+      });
+    }
+  }, [pageKey, currentPage, activeSession?.pageExplanations]);
+
+  // Close zoom preset menu on outside click
+  useEffect(() => {
+    if (!zoomMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (zoomMenuRef.current && !zoomMenuRef.current.contains(e.target as Node)) {
+        setZoomMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [zoomMenuOpen]);
+
+  // Cleanup timers and animation frames on unmount
+  useEffect(() => {
+    return () => {
+      if (explanationSaveTimerRef.current) {
+        clearTimeout(explanationSaveTimerRef.current);
+      }
+      cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
+  // Spacebar panning shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault();
+        setSpacePressed(true);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setSpacePressed(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, []);
+
+  // Load PDF document once per session and measure page dimensions progressively
+  useEffect(() => {
+    if (!activeSessionId) {
+      queueMicrotask(() => {
+        pdfDocRef.current = null;
+        loadedDocSessionIdRef.current = null;
+        setPdfDoc(null);
+        setPageSizes({});
+      });
+      return;
+    }
+
+    let cancelled = false;
+    let loadingTask: PDFDocumentLoadingTask | null = null;
+
+    const loadDocument = async () => {
       try {
         const pdfjsLib = await import('pdfjs-dist');
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
-        if (loadedDocSessionIdRef.current !== activeSession.id) {
-          const dataCopy = activeSession.pdfData.slice(0);
-          const loadingTask = pdfjsLib.getDocument({ data: dataCopy });
-          pdfDocRef.current = await loadingTask.promise;
-          loadedDocSessionIdRef.current = activeSession.id;
+        let doc = pdfDocRef.current;
+        if (loadedDocSessionIdRef.current !== activeSessionId || !doc) {
+          let bytes = activePdfDataRef.current;
+          if (!bytes) {
+            const fresh = await db.pdfSessions.get(activeSessionId);
+            bytes = fresh?.pdfData ?? null;
+          }
+          if (!bytes || cancelled) return;
+
+          loadingTask = pdfjsLib.getDocument({ data: bytes.slice(0) });
+          doc = await loadingTask.promise;
+          if (cancelled) {
+            void loadingTask.destroy().catch(() => {});
+            return;
+          }
+          pdfDocRef.current = doc;
+          loadedDocSessionIdRef.current = activeSessionId;
         }
 
-        const doc = pdfDocRef.current;
-        if (!doc || cancelled) return;
-        const safePage = Math.max(1, Math.min(currentPage, doc.numPages));
-        const page = await doc.getPage(safePage);
+        // Measure Page 1 immediately for instant layout
+        const p1 = await doc.getPage(1);
         if (cancelled) return;
+        const vp1 = p1.getViewport({ scale: 1 });
+        const base1 = { width: vp1.width, height: vp1.height };
 
-        const viewport = page.getViewport({ scale: zoom });
-        const pdfCanvas = pdfCanvasRef.current;
-        const drawCanvas = drawCanvasRef.current;
-        if (!pdfCanvas || !drawCanvas) return;
+        setPdfDoc(doc);
+        setDefaultPageSize(base1);
+        setPageSizes({ 1: base1 });
+        setNearPages(new Set([1, 2, 3].filter(n => n <= doc!.numPages)));
 
-        const dpr = window.devicePixelRatio || 1;
-        pdfCanvas.width = Math.round(viewport.width * dpr);
-        pdfCanvas.height = Math.round(viewport.height * dpr);
-        pdfCanvas.style.width = `${viewport.width}px`;
-        pdfCanvas.style.height = `${viewport.height}px`;
+        // Auto-fit Page 1 width nicely inside viewport on initial open
+        if (viewportRef.current) {
+          const avail = Math.max(320, viewportRef.current.clientWidth - 64);
+          const autoZoom = Math.max(0.5, Math.min(1.6, Number((avail / base1.width).toFixed(2))));
+          setZoom(autoZoom);
+          viewportRef.current.scrollTop = 0;
+          viewportRef.current.scrollLeft = 0;
+        }
 
-        drawCanvas.style.width = `${viewport.width}px`;
-        drawCanvas.style.height = `${viewport.height}px`;
-        pageSizeRef.current = { width: viewport.width, height: viewport.height };
-
-        const ctx = pdfCanvas.getContext('2d');
-        if (!ctx) return;
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-        await page.render({
-          canvasContext: ctx,
-          viewport,
-        }).promise;
-
-        if (!cancelled) {
-          redrawAnnotations();
+        // Progressively probe any pages with differing aspect ratios (slides/mixed layouts)
+        const total = doc.numPages;
+        if (total > 1) {
+          const customSizes: Record<number, { width: number; height: number }> = { 1: base1 };
+          const batchLimit = Math.min(total, 120);
+          for (let p = 2; p <= batchLimit; p++) {
+            if (cancelled) return;
+            const pg = await doc.getPage(p);
+            const vp = pg.getViewport({ scale: 1 });
+            if (Math.abs(vp.width - base1.width) > 1 || Math.abs(vp.height - base1.height) > 1) {
+              customSizes[p] = { width: vp.width, height: vp.height };
+            }
+            if (p % 15 === 0) {
+              await new Promise(resolve => setTimeout(resolve, 0));
+            }
+          }
+          if (!cancelled) {
+            setPageSizes({ ...customSizes });
+          }
         }
       } catch (err) {
-        console.error('PDF render failed:', err);
-        toast.error('Could not render PDF page');
+        if (!cancelled) {
+          console.error('Failed to load PDF document:', err);
+          toast.error('Could not load PDF document');
+        }
       }
     };
 
-    void renderPage();
+    void loadDocument();
     return () => {
       cancelled = true;
+      if (loadingTask) {
+        void loadingTask.destroy().catch(() => {});
+      }
     };
-  }, [activeSession, currentPage, zoom, redrawAnnotations]);
+  }, [activeSessionId]);
 
-  // Redraw strokes whenever annotations update
+  // IntersectionObserver for lazy canvas virtualization as user scrolls through PDF
   useEffect(() => {
-    redrawAnnotations();
-  }, [redrawAnnotations]);
+    const vp = viewportRef.current;
+    if (!vp || !activeSessionId) return;
+
+    const observer = new IntersectionObserver(
+      entries => {
+        setNearPages(prev => {
+          let changed = false;
+          const next = new Set(prev);
+          for (const entry of entries) {
+            const raw = entry.target.getAttribute('data-pdf-page');
+            const pageNum = raw ? Number(raw) : NaN;
+            if (!Number.isFinite(pageNum)) continue;
+            if (entry.isIntersecting) {
+              if (!next.has(pageNum)) {
+                next.add(pageNum);
+                changed = true;
+              }
+            } else if (next.has(pageNum)) {
+              next.delete(pageNum);
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      },
+      {
+        root: vp,
+        rootMargin: '700px 0px',
+        threshold: 0,
+      }
+    );
+
+    observerRef.current = observer;
+    for (const el of pageElementsRef.current.values()) {
+      observer.observe(el);
+    }
+
+    return () => {
+      observer.disconnect();
+      observerRef.current = null;
+    };
+  }, [activeSessionId, pdfDoc?.numPages]);
+
+  const registerPageElement = useCallback((pageNumber: number, el: HTMLDivElement | null) => {
+    const prev = pageElementsRef.current.get(pageNumber);
+    if (prev && prev !== el && observerRef.current) {
+      observerRef.current.unobserve(prev);
+    }
+    if (el) {
+      pageElementsRef.current.set(pageNumber, el);
+      if (observerRef.current) {
+        observerRef.current.observe(el);
+      }
+    } else {
+      pageElementsRef.current.delete(pageNumber);
+    }
+  }, []);
+
+  // Scroll-spy: update currentPage smoothly as user scrolls down or up through pages
+  const handleViewportScroll = useCallback(() => {
+    if (Date.now() < suppressScrollSyncUntilRef.current) return;
+    cancelAnimationFrame(scrollRafRef.current);
+    scrollRafRef.current = requestAnimationFrame(() => {
+      const vp = viewportRef.current;
+      if (!vp || pageElementsRef.current.size === 0) return;
+      const vpRect = vp.getBoundingClientRect();
+      const focusY = vpRect.top + vpRect.height * 0.35;
+
+      let bestPage = currentPage;
+      let bestDist = Number.POSITIVE_INFINITY;
+
+      for (const [pageNum, el] of pageElementsRef.current.entries()) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= focusY && rect.bottom >= focusY) {
+          bestPage = pageNum;
+          bestDist = 0;
+          break;
+        }
+        const dist = Math.min(Math.abs(rect.top - focusY), Math.abs(rect.bottom - focusY));
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestPage = pageNum;
+        }
+      }
+
+      if (bestPage !== currentPage) {
+        setCurrentPage(bestPage);
+      }
+    });
+  }, [currentPage]);
+
+  // Capture scroll anchor before zoom changes so user stays locked onto the same spot/letters up to 1000%
+  const applyZoom = useCallback(
+    (nextZoomRaw: number, clientPoint?: { x: number; y: number }) => {
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZoomRaw.toFixed(2))));
+      if (nextZoom === zoom) return;
+
+      const vp = viewportRef.current;
+      if (vp) {
+        const vpRect = vp.getBoundingClientRect();
+        const cx = clientPoint ? clientPoint.x : vpRect.left + vpRect.width / 2;
+        const cy = clientPoint ? clientPoint.y : vpRect.top + vpRect.height / 2;
+
+        let targetPage = currentPage;
+        let targetEl = pageElementsRef.current.get(currentPage);
+
+        for (const [pNum, el] of pageElementsRef.current.entries()) {
+          const r = el.getBoundingClientRect();
+          if (cy >= r.top - 16 && cy <= r.bottom + 16) {
+            targetPage = pNum;
+            targetEl = el;
+            break;
+          }
+        }
+
+        if (targetEl) {
+          const r = targetEl.getBoundingClientRect();
+          pendingZoomAnchorRef.current = {
+            pageNum: targetPage,
+            normX: (cx - r.left) / Math.max(1, r.width),
+            normY: (cy - r.top) / Math.max(1, r.height),
+            offsetXInVp: cx - vpRect.left,
+            offsetYInVp: cy - vpRect.top,
+          };
+        }
+      }
+
+      suppressScrollSyncUntilRef.current = Date.now() + 250;
+      setZoom(nextZoom);
+    },
+    [zoom, currentPage]
+  );
+
+  // Restore scroll anchor synchronously before paint after zoom resize
+  useLayoutEffect(() => {
+    const anchor = pendingZoomAnchorRef.current;
+    const vp = viewportRef.current;
+    if (!anchor || !vp) return;
+    pendingZoomAnchorRef.current = null;
+
+    const pageEl = pageElementsRef.current.get(anchor.pageNum);
+    if (!pageEl) return;
+
+    const vpRect = vp.getBoundingClientRect();
+    const pageRect = pageEl.getBoundingClientRect();
+    const nextScrollLeft =
+      vp.scrollLeft + (pageRect.left - vpRect.left) + anchor.normX * pageRect.width - anchor.offsetXInVp;
+    const nextScrollTop =
+      vp.scrollTop + (pageRect.top - vpRect.top) + anchor.normY * pageRect.height - anchor.offsetYInVp;
+
+    vp.scrollLeft = Math.max(0, nextScrollLeft);
+    vp.scrollTop = Math.max(0, nextScrollTop);
+  }, [zoom]);
+
+  const stepZoom = useCallback(
+    (direction: 'in' | 'out') => {
+      if (direction === 'in') {
+        const next = ZOOM_STEPS.find(s => s > zoom + 0.01) ?? MAX_ZOOM;
+        applyZoom(next);
+      } else {
+        const prev = [...ZOOM_STEPS].reverse().find(s => s < zoom - 0.01) ?? MIN_ZOOM;
+        applyZoom(prev);
+      }
+    },
+    [zoom, applyZoom]
+  );
+
+  // Fit current PDF page width cleanly inside available viewport
+  const handleFitWidth = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const base = pageSizes[currentPage] ?? defaultPageSize;
+    const availableW = Math.max(320, vp.clientWidth - 64);
+    const nextScale = Math.max(MIN_ZOOM, Math.min(3.0, Number((availableW / base.width).toFixed(2))));
+    applyZoom(nextScale);
+  }, [pageSizes, defaultPageSize, currentPage, applyZoom]);
+
+  // Smoothly scroll to a specific page when jumping via page input or arrows
+  const scrollToPage = useCallback(
+    (targetPage: number) => {
+      const total = pdfDoc?.numPages ?? activeSession?.totalPages ?? 1;
+      const clamped = Math.max(1, Math.min(total, targetPage));
+      const el = pageElementsRef.current.get(clamped);
+      const vp = viewportRef.current;
+      suppressScrollSyncUntilRef.current = Date.now() + 500;
+      setCurrentPage(clamped);
+      setEditingPageInput(null);
+      if (el && vp) {
+        const vpRect = vp.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        vp.scrollTo({
+          top: Math.max(0, vp.scrollTop + (elRect.top - vpRect.top) - 16),
+          behavior: 'smooth',
+        });
+      }
+    },
+    [pdfDoc?.numPages, activeSession?.totalPages]
+  );
 
   // Import PDF file
   const importPdfFile = async (file: File) => {
@@ -308,6 +515,7 @@ export function PdfAnnotatorPage() {
       const session = await createPdfSession(file.name, buffer, doc.numPages);
       pdfDocRef.current = doc;
       loadedDocSessionIdRef.current = session.id;
+      activePdfDataRef.current = buffer;
       setSelectedSessionId(session.id);
       setCurrentPage(1);
       toast.success(`Imported "${file.name}" (${doc.numPages} pages)`, { id: toastId });
@@ -335,10 +543,10 @@ export function PdfAnnotatorPage() {
         return;
       }
 
-      const prev = activeSession.pageExplanations[currentPage] ?? '';
-      const nextText = prev
-        ? `${prev}\n\n--- Extracted from Page ${currentPage} ---\n${extracted}`
+      const nextText = explanationDraft
+        ? `${explanationDraft}\n\n--- Extracted from Page ${currentPage} ---\n${extracted}`
         : `Page ${currentPage} Key Text:\n${extracted}`;
+      setExplanationDraft(nextText);
       await updatePdfSession(activeSession.id, {
         pageExplanations: {
           ...activeSession.pageExplanations,
@@ -355,160 +563,132 @@ export function PdfAnnotatorPage() {
     }
   };
 
-  // Pointer helpers for drawing on PDF
-  const getNormPoint = (e: React.PointerEvent<HTMLCanvasElement>): PdfPoint => {
-    const canvas = drawCanvasRef.current!;
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
-    };
+  // Smooth debounced explanation saving
+  const handleExplanationChange = (val: string) => {
+    setExplanationDraft(val);
+    if (!activeSession) return;
+    const sessionId = activeSession.id;
+    const pageNum = currentPage;
+    const mapSnapshot = activeSession.pageExplanations;
+    if (explanationSaveTimerRef.current) clearTimeout(explanationSaveTimerRef.current);
+    explanationSaveTimerRef.current = setTimeout(() => {
+      void updatePdfSession(sessionId, {
+        pageExplanations: {
+          ...mapSnapshot,
+          [pageNum]: val,
+        },
+      });
+    }, 280);
   };
 
-  const handleDrawPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!activeSession || tool === 'pointer' || tool === 'laser') return;
-    const pt = getNormPoint(e);
-    e.currentTarget.setPointerCapture(e.pointerId);
+  // Annotations callbacks for PdfPageCanvas
+  const getStrokesForPage = useCallback(
+    (pageNum: number): PdfStroke[] => {
+      if (!activeSessionId) return [];
+      const key = `${activeSessionId}:${pageNum}`;
+      return optimisticByPage[key] ?? activeSession?.annotations[pageNum] ?? [];
+    },
+    [activeSessionId, optimisticByPage, activeSession?.annotations]
+  );
 
-    if (tool === 'eraser') {
-      isDrawingRef.current = true;
-      const existing = activeSession.annotations[currentPage] ?? [];
-      const filtered = existing.filter(s => !hitTestPdfStroke(s, pt));
-      if (filtered.length !== existing.length) {
-        void updatePdfSession(activeSession.id, {
-          annotations: { ...activeSession.annotations, [currentPage]: filtered },
-        });
+  const handlePageInteract = useCallback(
+    (pageNumber: number) => {
+      if (pageNumber !== currentPage) {
+        setCurrentPage(pageNumber);
       }
-      return;
-    }
+    },
+    [currentPage]
+  );
 
-    isDrawingRef.current = true;
-    setRedoMap(prev => ({ ...prev, [currentPage]: [] }));
-    const isMarker = tool === 'marker';
-    draftStrokeRef.current = {
-      id: generateId(),
-      tool,
-      color,
-      width: isMarker ? strokeSize * 4.5 : strokeSize,
-      opacity: isMarker ? 0.38 : 1,
-      points: tool === 'pen' || tool === 'marker' ? [pt] : [],
-      start: pt,
-      end: pt,
-    };
-    redrawAnnotations();
-  };
+  const handleUpdatePageStrokes = useCallback(
+    (pageNumber: number, nextStrokes: PdfStroke[], commitToDb: boolean) => {
+      if (!activeSession) return;
+      const sessionId = activeSession.id;
+      const key = `${sessionId}:${pageNumber}`;
+      const nextMap = { ...optimisticByPageRef.current, [key]: nextStrokes };
+      optimisticByPageRef.current = nextMap;
+      setOptimisticByPage(nextMap);
 
-  const handleDrawPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (tool === 'laser') {
-      const canvas = drawCanvasRef.current;
-      if (canvas) {
-        const rect = canvas.getBoundingClientRect();
-        setLaserPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      if (commitToDb) {
+        const merged: Record<number, PdfStroke[]> = { ...activeSession.annotations };
+        const prefix = `${sessionId}:`;
+        for (const [k, v] of Object.entries(nextMap)) {
+          if (k.startsWith(prefix)) {
+            merged[Number(k.slice(prefix.length))] = v;
+          }
+        }
+        merged[pageNumber] = nextStrokes;
+        void updatePdfSession(sessionId, { annotations: merged });
       }
-      return;
-    }
+    },
+    [activeSession]
+  );
 
-    if (!isDrawingRef.current || !activeSession) return;
-    const pt = getNormPoint(e);
+  const handleClearPageRedo = useCallback((pageNumber: number) => {
+    setRedoMap(prev => (prev[pageNumber]?.length ? { ...prev, [pageNumber]: [] } : prev));
+  }, []);
 
-    if (tool === 'eraser') {
-      const existing = activeSession.annotations[currentPage] ?? [];
-      const filtered = existing.filter(s => !hitTestPdfStroke(s, pt));
-      if (filtered.length !== existing.length) {
-        void updatePdfSession(activeSession.id, {
-          annotations: { ...activeSession.annotations, [currentPage]: filtered },
-        });
-      }
-      return;
-    }
+  const currentStrokes = useMemo(
+    () => getStrokesForPage(currentPage),
+    [getStrokesForPage, currentPage]
+  );
 
-    const draft = draftStrokeRef.current;
-    if (!draft) return;
-    if (draft.tool === 'pen' || draft.tool === 'marker') {
-      draft.points = [...draft.points, pt];
-    } else {
-      draft.end = pt;
-    }
-    redrawAnnotations();
-  };
-
-  const handleDrawPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (tool === 'laser') {
-      setLaserPos(null);
-      return;
-    }
-    if (!isDrawingRef.current || !activeSession) return;
-    isDrawingRef.current = false;
-    try {
-      e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // Ignore
-    }
-
-    if (tool === 'eraser') return;
-    const draft = draftStrokeRef.current;
-    draftStrokeRef.current = null;
-    if (!draft) return;
-
-    const existing = activeSession.annotations[currentPage] ?? [];
-    void updatePdfSession(activeSession.id, {
-      annotations: {
-        ...activeSession.annotations,
-        [currentPage]: [...existing, draft],
-      },
-    });
-  };
-
-  // Undo / Redo / Clear current page
-  const pageStrokes = activeSession?.annotations[currentPage] ?? [];
   const pageRedo = redoMap[currentPage] ?? [];
 
   const handleUndo = () => {
-    if (!activeSession || pageStrokes.length === 0) return;
-    const last = pageStrokes[pageStrokes.length - 1];
+    if (!activeSession || currentStrokes.length === 0) return;
+    const last = currentStrokes[currentStrokes.length - 1];
+    const next = currentStrokes.slice(0, -1);
     setRedoMap(prev => ({ ...prev, [currentPage]: [...(prev[currentPage] ?? []), last] }));
-    void updatePdfSession(activeSession.id, {
-      annotations: {
-        ...activeSession.annotations,
-        [currentPage]: pageStrokes.slice(0, -1),
-      },
-    });
+    handleUpdatePageStrokes(currentPage, next, true);
   };
 
   const handleRedo = () => {
     if (!activeSession || pageRedo.length === 0) return;
     const nextStroke = pageRedo[pageRedo.length - 1];
+    const next = [...currentStrokes, nextStroke];
     setRedoMap(prev => ({
       ...prev,
       [currentPage]: pageRedo.slice(0, -1),
     }));
-    void updatePdfSession(activeSession.id, {
-      annotations: {
-        ...activeSession.annotations,
-        [currentPage]: [...pageStrokes, nextStroke],
-      },
-    });
+    handleUpdatePageStrokes(currentPage, next, true);
   };
 
   const handleClearPageInk = () => {
-    if (!activeSession || pageStrokes.length === 0) return;
-    void updatePdfSession(activeSession.id, {
-      annotations: { ...activeSession.annotations, [currentPage]: [] },
-    });
+    if (!activeSession || currentStrokes.length === 0) return;
+    handleUpdatePageStrokes(currentPage, [], true);
     toast.success(`Cleared annotations on page ${currentPage}`);
   };
 
   const handleExportAnnotatedPage = () => {
-    const pdfC = pdfCanvasRef.current;
-    const drawC = drawCanvasRef.current;
-    if (!pdfC || !drawC) return;
+    const pageEl = pageElementsRef.current.get(currentPage);
+    const pdfC = pageEl?.querySelector<HTMLCanvasElement>('canvas[data-pdf-layer="pdf"]');
+    if (!pdfC || pdfC.width === 0) {
+      toast.info('Scroll to the page first before exporting');
+      return;
+    }
+    const base = pageSizes[currentPage] ?? defaultPageSize;
     const out = document.createElement('canvas');
     out.width = pdfC.width;
     out.height = pdfC.height;
     const ctx = out.getContext('2d');
     if (!ctx) return;
+
     ctx.drawImage(pdfC, 0, 0);
-    ctx.drawImage(drawC, 0, 0);
+    ctx.save();
+    ctx.setTransform(
+      out.width / Math.max(1, base.width),
+      0,
+      0,
+      out.height / Math.max(1, base.height),
+      0,
+      0
+    );
+    for (const stroke of currentStrokes) {
+      renderPdfStroke(ctx, stroke, base.width, base.height);
+    }
+    ctx.restore();
+
     const link = document.createElement('a');
     link.download = `${(activeSession?.fileName || 'pdf').replace(/\.pdf$/i, '')}-page-${currentPage}.png`;
     link.href = out.toDataURL('image/png');
@@ -542,9 +722,9 @@ export function PdfAnnotatorPage() {
   };
 
   const toolButtons: { id: PdfTool; icon: React.ReactNode; label: string }[] = [
-    { id: 'pointer', icon: <MousePointer2 size={15} />, label: 'Scroll / Pointer' },
+    { id: 'pointer', icon: <MousePointer2 size={15} />, label: 'Scroll / Pan' },
     { id: 'laser', icon: <Sparkles size={15} />, label: 'Laser Pointer' },
-    { id: 'marker', icon: <Highlighter size={15} />, label: 'Marker Highlighter' },
+    { id: 'marker', icon: <Highlighter size={15} />, label: 'Marker' },
     { id: 'pen', icon: <Pencil size={15} />, label: 'Pen' },
     { id: 'rect', icon: <Square size={15} />, label: 'Rectangle' },
     { id: 'circle', icon: <Circle size={15} />, label: 'Circle' },
@@ -552,6 +732,24 @@ export function PdfAnnotatorPage() {
     { id: 'arrow', icon: <ArrowUpRight size={15} />, label: 'Arrow' },
     { id: 'eraser', icon: <Eraser size={15} />, label: 'Eraser' },
   ];
+
+  const drawCursor = spacePressed
+    ? 'grab'
+    : tool === 'pointer'
+      ? 'grab'
+      : tool === 'laser'
+        ? 'none'
+        : tool === 'eraser'
+          ? `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><circle cx='10' cy='10' r='8' fill='rgba(255,255,255,0.6)' stroke='%23ef4444' stroke-width='1.5'/></svg>") 10 10, cell`
+          : tool === 'pen' || tool === 'marker'
+            ? `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%231a1a2e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' fill='white'/></svg>") 2 20, crosshair`
+            : 'crosshair';
+
+  const totalPages = pdfDoc?.numPages ?? activeSession?.totalPages ?? 0;
+  const pageNumbers = useMemo(
+    () => Array.from({ length: totalPages }, (_, i) => i + 1),
+    [totalPages]
+  );
 
   return (
     <div
@@ -629,53 +827,139 @@ export function PdfAnnotatorPage() {
           )}
         </div>
 
-        {/* Page & Zoom Controls */}
+        {/* Page Tracker & Zoom Controls (up to 1000%) */}
         {activeSession && (
           <div className="hidden md:flex items-center gap-2">
-            <div className="flex items-center gap-1 bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded-[var(--radius-md)] px-1 py-0.5">
+            {/* Scroll-synced Page Indicator with optional jump */}
+            <div
+              className="flex items-center gap-1 bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded-[var(--radius-md)] px-1 py-0.5"
+              title="Scroll smoothly to read pages, or enter a page number to jump"
+            >
               <button
                 type="button"
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                onClick={() => scrollToPage(currentPage - 1)}
                 disabled={currentPage <= 1}
                 className="p-1 rounded hover:bg-[var(--color-surface)] disabled:opacity-35 cursor-pointer"
-                title="Previous page"
+                title="Scroll to previous page"
               >
                 <ChevronLeft size={14} />
               </button>
-              <span className="text-xs px-1.5 tabular-nums text-[var(--color-text-primary)]">
-                {currentPage} / {activeSession.totalPages}
-              </span>
+              <div className="flex items-center gap-1 px-1 text-xs tabular-nums text-[var(--color-text-primary)]">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="Current page number"
+                  value={editingPageInput ?? String(currentPage)}
+                  onFocus={() => setEditingPageInput(String(currentPage))}
+                  onChange={e => setEditingPageInput(e.target.value.replace(/[^0-9]/g, ''))}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      const n = Number(editingPageInput ?? currentPage);
+                      if (n >= 1) scrollToPage(n);
+                      setEditingPageInput(null);
+                      (e.currentTarget as HTMLInputElement).blur();
+                    }
+                  }}
+                  onBlur={() => {
+                    const n = Number(editingPageInput ?? currentPage);
+                    if (editingPageInput !== null && n >= 1 && n !== currentPage) {
+                      scrollToPage(n);
+                    }
+                    setEditingPageInput(null);
+                  }}
+                  className="w-7 text-center bg-transparent border-b border-transparent focus:border-[var(--color-accent)] outline-none font-medium"
+                />
+                <span className="text-[var(--color-text-muted)]">/ {totalPages}</span>
+              </div>
               <button
                 type="button"
-                onClick={() => setCurrentPage(p => Math.min(activeSession.totalPages, p + 1))}
-                disabled={currentPage >= activeSession.totalPages}
+                onClick={() => scrollToPage(currentPage + 1)}
+                disabled={currentPage >= totalPages}
                 className="p-1 rounded hover:bg-[var(--color-surface)] disabled:opacity-35 cursor-pointer"
-                title="Next page"
+                title="Scroll to next page"
               >
                 <ChevronRight size={14} />
               </button>
             </div>
 
-            <div className="flex items-center gap-1 bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded-[var(--radius-md)] px-1 py-0.5">
-              <button
-                type="button"
-                onClick={() => setZoom(z => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
-                className="p-1 rounded hover:bg-[var(--color-surface)] cursor-pointer"
-                title="Zoom out"
-              >
-                <ZoomOut size={14} />
-              </button>
-              <span className="text-xs px-1 tabular-nums text-[var(--color-text-primary)]">
-                {Math.round(zoom * 100)}%
-              </span>
-              <button
-                type="button"
-                onClick={() => setZoom(z => Math.min(2.4, Number((z + 0.15).toFixed(2))))}
-                className="p-1 rounded hover:bg-[var(--color-surface)] cursor-pointer"
-                title="Zoom in"
-              >
-                <ZoomIn size={14} />
-              </button>
+            {/* Zoom Control Pill + 25%–1000% Presets & Slider */}
+            <div ref={zoomMenuRef} className="relative">
+              <div className="flex items-center gap-1 bg-[var(--color-bg-tertiary)] border border-[var(--color-border)] rounded-[var(--radius-md)] px-1 py-0.5">
+                <button
+                  type="button"
+                  onClick={() => stepZoom('out')}
+                  disabled={zoom <= MIN_ZOOM}
+                  className="p-1 rounded hover:bg-[var(--color-surface)] disabled:opacity-35 cursor-pointer"
+                  title="Zoom out"
+                >
+                  <ZoomOut size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomMenuOpen(v => !v)}
+                  className="text-xs px-1.5 py-0.5 rounded hover:bg-[var(--color-surface)] tabular-nums font-medium text-[var(--color-text-primary)] cursor-pointer min-w-[46px] text-center"
+                  title="Click to jump up to 1000% zoom (or use Ctrl+Scroll)"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepZoom('in')}
+                  disabled={zoom >= MAX_ZOOM}
+                  className="p-1 rounded hover:bg-[var(--color-surface)] disabled:opacity-35 cursor-pointer"
+                  title="Zoom in (up to 1000%)"
+                >
+                  <ZoomIn size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFitWidth}
+                  className="p-1 rounded hover:bg-[var(--color-surface)] text-[var(--color-text-secondary)] cursor-pointer"
+                  title="Fit page to screen width"
+                >
+                  <Maximize2 size={13} />
+                </button>
+              </div>
+
+              {zoomMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-60 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] shadow-[var(--shadow-panel)] p-3 z-50 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-[var(--color-text-secondary)]">
+                    <span>Zoom Level</span>
+                    <span className="tabular-nums text-[var(--color-accent)] font-semibold">
+                      {Math.round(zoom * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={Math.round(MIN_ZOOM * 100)}
+                    max={Math.round(MAX_ZOOM * 100)}
+                    step={5}
+                    value={Math.round(zoom * 100)}
+                    onChange={e => applyZoom(Number(e.target.value) / 100)}
+                    className="w-full accent-[var(--color-accent)] cursor-pointer"
+                  />
+                  <div className="grid grid-cols-4 gap-1">
+                    {ZOOM_PRESETS.map(p => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => {
+                          applyZoom(p);
+                          setZoomMenuOpen(false);
+                        }}
+                        className={cn(
+                          'px-1.5 py-1 rounded text-[11px] tabular-nums cursor-pointer transition-colors border',
+                          Math.abs(zoom - p) < 0.04
+                            ? 'bg-[var(--color-accent)] text-white border-[var(--color-accent)] font-medium'
+                            : 'bg-[var(--color-bg-primary)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:bg-[var(--color-bg-hover)]'
+                        )}
+                      >
+                        {Math.round(p * 100)}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -768,9 +1052,9 @@ export function PdfAnnotatorPage() {
           <button
             type="button"
             onClick={handleUndo}
-            disabled={pageStrokes.length === 0}
+            disabled={currentStrokes.length === 0}
             className="p-1.5 rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] disabled:opacity-35 cursor-pointer"
-            title="Undo page annotation"
+            title={`Undo annotation on page ${currentPage}`}
           >
             <Undo2 size={15} />
           </button>
@@ -779,16 +1063,16 @@ export function PdfAnnotatorPage() {
             onClick={handleRedo}
             disabled={pageRedo.length === 0}
             className="p-1.5 rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] disabled:opacity-35 cursor-pointer"
-            title="Redo page annotation"
+            title={`Redo annotation on page ${currentPage}`}
           >
             <Redo2 size={15} />
           </button>
           <button
             type="button"
             onClick={handleClearPageInk}
-            disabled={pageStrokes.length === 0}
+            disabled={currentStrokes.length === 0}
             className="p-1.5 rounded text-[var(--color-text-secondary)] hover:text-[var(--color-error)] hover:bg-[var(--color-error-bg)] disabled:opacity-35 cursor-pointer"
-            title="Clear annotations on this page"
+            title={`Clear annotations on page ${currentPage}`}
           >
             <Trash2 size={15} />
           </button>
@@ -796,7 +1080,7 @@ export function PdfAnnotatorPage() {
             type="button"
             onClick={handleExportAnnotatedPage}
             className="flex items-center gap-1 px-2 py-1 rounded border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] cursor-pointer"
-            title="Save annotated page as PNG"
+            title={`Save annotated page ${currentPage} as PNG`}
           >
             <Download size={13} />
             <span className="hidden sm:inline">Save Page</span>
@@ -804,56 +1088,67 @@ export function PdfAnnotatorPage() {
         </div>
       )}
 
-      {/* Main Split: Center PDF Canvas + Right Explanation Sidebar */}
+      {/* Main Split: Continuous Vertical PDF Reader + Right Explanation Sidebar */}
       <div className="flex-1 flex overflow-hidden relative">
-        {/* Center PDF Workspace */}
-        <main className="flex-1 overflow-auto p-4 md:p-8 flex justify-center items-start custom-scrollbar relative">
+        <main
+          ref={viewportRef}
+          onScroll={handleViewportScroll}
+          className="flex-1 overflow-auto p-4 md:p-8 custom-scrollbar relative"
+          onWheel={e => {
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+              applyZoom(zoom * factor, { x: e.clientX, y: e.clientY });
+            }
+          }}
+        >
           {!activeSession ? (
-            <div className="my-auto max-w-md w-full bg-[var(--color-surface-raised)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-[var(--shadow-panel)] p-8 text-center">
-              <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-accent-light)] text-[var(--color-accent)] flex items-center justify-center mx-auto mb-4">
-                <Upload size={22} />
+            <div className="min-h-full flex items-center justify-center">
+              <div className="max-w-md w-full bg-[var(--color-surface-raised)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-[var(--shadow-panel)] p-8 text-center">
+                <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-accent-light)] text-[var(--color-accent)] flex items-center justify-center mx-auto mb-4">
+                  <Upload size={22} />
+                </div>
+                <h2 className="text-lg font-semibold text-[var(--color-text-primary)] mb-1.5">
+                  Import a PDF to Teach &amp; Annotate
+                </h2>
+                <p className="text-sm text-[var(--color-text-tertiary)] mb-5">
+                  Drop any lecture slides, textbook chapter, or worksheet here. Scroll continuously across pages, zoom up to 1000%, highlight with markers, and write explanations in the right sidebar.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-md)] bg-[var(--color-accent)] text-white text-sm font-medium hover:bg-[var(--color-accent-hover)] cursor-pointer"
+                >
+                  <Upload size={15} />
+                  <span>Choose PDF File</span>
+                </button>
               </div>
-              <h2 className="text-lg font-semibold text-[var(--color-text-primary)] mb-1.5">
-                Import a PDF to Teach &amp; Annotate
-              </h2>
-              <p className="text-sm text-[var(--color-text-tertiary)] mb-5">
-                Drop any lecture slides, textbook chapter, or worksheet here. Highlight with markers, draw diagrams directly on pages, and write explanations in the right sidebar.
-              </p>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-md)] bg-[var(--color-accent)] text-white text-sm font-medium hover:bg-[var(--color-accent-hover)] cursor-pointer"
-              >
-                <Upload size={15} />
-                <span>Choose PDF File</span>
-              </button>
             </div>
           ) : (
-            <div className="relative inline-block bg-white rounded-sm shadow-[0_6px_28px_rgba(15,23,42,0.16)] border border-[var(--color-border)]">
-              <canvas ref={pdfCanvasRef} className="block" />
-              <canvas
-                ref={drawCanvasRef}
-                onPointerDown={handleDrawPointerDown}
-                onPointerMove={handleDrawPointerMove}
-                onPointerUp={handleDrawPointerUp}
-                onPointerLeave={handleDrawPointerUp}
-                className={cn(
-                  'absolute inset-0 block touch-none',
-                  tool === 'pointer'
-                    ? 'pointer-events-none'
-                    : tool === 'laser'
-                      ? 'cursor-none'
-                      : 'cursor-crosshair'
-                )}
-              />
-
-              {/* Live Teaching Laser Pointer Dot */}
-              {tool === 'laser' && laserPos && (
-                <div
-                  className="pointer-events-none absolute w-4 h-4 -ml-2 -mt-2 rounded-full bg-red-500 shadow-[0_0_12px_4px_rgba(239,68,68,0.65)] ring-2 ring-white"
-                  style={{ left: laserPos.x, top: laserPos.y }}
+            <div className="min-w-full w-max min-h-full flex flex-col items-start gap-6">
+              {pageNumbers.map(pageNum => (
+                <PdfPageCanvas
+                  key={`${activeSession.id}:${pageNum}`}
+                  sessionId={activeSession.id}
+                  pdfDoc={pdfDoc}
+                  pageNumber={pageNum}
+                  totalPages={totalPages}
+                  baseSize={pageSizes[pageNum] ?? defaultPageSize}
+                  zoom={zoom}
+                  isNearViewport={nearPages.has(pageNum) || pageNum === currentPage}
+                  strokes={getStrokesForPage(pageNum)}
+                  tool={tool}
+                  color={color}
+                  strokeSize={strokeSize}
+                  spacePressed={spacePressed}
+                  drawCursor={drawCursor}
+                  viewportRef={viewportRef}
+                  onPageInteract={handlePageInteract}
+                  onUpdatePageStrokes={handleUpdatePageStrokes}
+                  onClearPageRedo={handleClearPageRedo}
+                  registerPageElement={registerPageElement}
                 />
-              )}
+              ))}
             </div>
           )}
 
@@ -866,7 +1161,7 @@ export function PdfAnnotatorPage() {
           )}
         </main>
 
-        {/* Right Collapsible Sidebar — Explain PDF Content */}
+        {/* Right Collapsible Sidebar — Explain PDF Content + Key Points + Rough Work */}
         {rightOpen ? (
           <aside className="w-[320px] lg:w-[360px] h-full bg-[var(--sidebar-bg)] border-l border-[var(--color-border)] flex flex-col shrink-0 absolute right-0 md:relative z-30 shadow-[-8px_0_20px_-4px_rgba(0,0,0,0.08)] md:shadow-none">
             <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
@@ -961,15 +1256,8 @@ export function PdfAnnotatorPage() {
                 </div>
 
                 <textarea
-                  value={activeSession.pageExplanations[currentPage] ?? ''}
-                  onChange={e =>
-                    void updatePdfSession(activeSession.id, {
-                      pageExplanations: {
-                        ...activeSession.pageExplanations,
-                        [currentPage]: e.target.value,
-                      },
-                    })
-                  }
+                  value={explanationDraft}
+                  onChange={e => handleExplanationChange(e.target.value)}
                   placeholder={`Explain key concepts, examples, or definitions from Page ${currentPage}...`}
                   className="flex-1 w-full p-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] text-sm text-[var(--color-text-primary)] leading-relaxed resize-none outline-none focus:border-[var(--color-accent)] custom-scrollbar"
                 />
