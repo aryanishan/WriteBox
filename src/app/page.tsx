@@ -9,6 +9,7 @@ import {
   PenLine,
   BookOpen,
   FileUp,
+  ScanText,
   Sun,
   Moon,
   ChevronRight,
@@ -30,7 +31,7 @@ export default function Home() {
     setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
   }, [resolvedTheme, setTheme]);
 
-  // Keyboard shortcuts: N -> Notes, B -> Book, P -> PDF, D -> Draw
+  // Keyboard shortcuts: N -> Notes, B -> Book, P -> PDF Annotator, E -> PDF Editor, D -> Draw
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -39,6 +40,7 @@ export default function Home() {
       if (key === 'n') router.push('/notes');
       if (key === 'b') router.push('/book');
       if (key === 'p') router.push('/pdf');
+      if (key === 'e') router.push('/pdf-editor');
       if (key === 'd') router.push('/draw');
     };
     window.addEventListener('keydown', onKey);
@@ -118,6 +120,22 @@ export default function Home() {
               </span>
             </div>
             <kbd className="launcher-kbd">D</kbd>
+            <ChevronRight size={16} className="launcher-option-arrow" />
+          </Link>
+
+          <Link
+            href="/pdf-editor"
+            className="launcher-option launcher-card sm:col-span-2"
+            id="launcher-pdf-editor"
+          >
+            <ScanText size={20} className="launcher-option-icon" strokeWidth={1.6} />
+            <div className="launcher-option-body">
+              <span className="launcher-option-title">PDF Editor</span>
+              <span className="launcher-option-desc">
+                Import PDFs, identify font family, style &amp; size, and edit or export changes
+              </span>
+            </div>
+            <kbd className="launcher-kbd">E</kbd>
             <ChevronRight size={16} className="launcher-option-arrow" />
           </Link>
         </nav>
