@@ -34,6 +34,7 @@ import {
   PanelLeftOpen,
   PanelLeftClose,
   FileUp,
+  ScanText,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -231,6 +232,9 @@ export function Sidebar({ activeFilter, onFilterChange }: SidebarProps) {
               </Link>
               <Link href="/pdf" className={railBtnClass(false)} title="PDF Annotator">
                 <FileUp size={16} />
+              </Link>
+              <Link href="/pdf-editor" className={railBtnClass(false)} title="PDF Editor">
+                <ScanText size={16} />
               </Link>
               <button
                 type="button"
