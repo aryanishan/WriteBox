@@ -1,16 +1,6 @@
-export type EditorFontFamily =
-  | 'Helvetica'
-  | 'Arial'
-  | 'Calibri'
-  | 'Times New Roman'
-  | 'Georgia'
-  | 'Verdana'
-  | 'Courier New'
-  | 'Garamond'
-  | 'Trebuchet MS'
-  | 'Inter';
+export type FontCategory = 'sans-serif' | 'serif' | 'monospace' | 'display';
 
-export type FontCategory = 'serif' | 'sans-serif' | 'monospace';
+export type EditorFontFamily = string;
 
 export interface PdfTextBlock {
   id: string;
@@ -58,6 +48,137 @@ export interface DetectedFontSummary {
   pageNumbers: number[];
 }
 
+export type PdfLinkType = 'url' | 'email' | 'phone' | 'page';
+export type PdfFormFieldType =
+  | 'text'
+  | 'multiline'
+  | 'dropdown'
+  | 'checkbox'
+  | 'radio'
+  | 'signature';
+export type PdfShapeKind = 'rect' | 'ellipse' | 'line' | 'arrow';
+export type PdfAnnotKind = 'highlight' | 'underline' | 'strikeout' | 'freehand' | 'comment';
+
+export type PdfEditorElement =
+  | {
+      id: string;
+      kind: 'image' | 'stamp' | 'signature';
+      pageNumber: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      src: string;
+      label?: string;
+      opacity: number;
+    }
+  | {
+      id: string;
+      kind: 'link';
+      pageNumber: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      linkType: PdfLinkType;
+      target: string;
+      label?: string;
+      showBorder?: boolean;
+    }
+  | {
+      id: string;
+      kind: 'form';
+      pageNumber: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      fieldType: PdfFormFieldType;
+      name: string;
+      value: string;
+      options: string[];
+      checked: boolean;
+      required: boolean;
+      tabOrder: number;
+      fontSize: number;
+    }
+  | {
+      id: string;
+      kind: 'whiteout';
+      pageNumber: number;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      fillColor: string;
+      isRedact?: boolean;
+    }
+  | {
+      id: string;
+      kind: 'shape';
+      pageNumber: number;
+      shapeType: PdfShapeKind;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      start?: { x: number; y: number };
+      end?: { x: number; y: number };
+      strokeColor: string;
+      fillColor?: string;
+      strokeWidth: number;
+      opacity: number;
+    }
+  | {
+      id: string;
+      kind: 'annotation';
+      pageNumber: number;
+      annotType: PdfAnnotKind;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      color: string;
+      opacity: number;
+      strokeWidth: number;
+      points?: { x: number; y: number }[];
+      commentText?: string;
+    };
+
+export interface PdfSavedSignature {
+  id: string;
+  name: string;
+  dataUrl: string;
+  createdAt: number;
+}
+
+export interface PdfWatermarkConfig {
+  enabled: boolean;
+  text: string;
+  color: string;
+  fontSize: number;
+  opacity: number;
+  rotation: number;
+}
+
+export interface PdfHeaderFooterConfig {
+  enabled: boolean;
+  headerText: string;
+  footerText: string;
+  includePageNumbers: boolean;
+  batesPrefix: string;
+  batesStart: number;
+  fontSize: number;
+  color: string;
+}
+
+export interface PdfMetadataConfig {
+  title: string;
+  author: string;
+  subject: string;
+  keywords: string;
+}
+
 export interface PdfEditSession {
   id: string;
   fileName: string;
@@ -65,6 +186,12 @@ export interface PdfEditSession {
   totalPages: number;
   /** Extracted & edited text blocks keyed by 1-based page number */
   blocksByPage: Record<number, PdfTextBlock[]>;
+  /** Images, stamps, signatures, links, forms, whiteouts, shapes & annotations by page */
+  elementsByPage?: Record<number, PdfEditorElement[]>;
+  signatures?: PdfSavedSignature[];
+  watermark?: PdfWatermarkConfig;
+  headerFooter?: PdfHeaderFooterConfig;
+  metadata?: PdfMetadataConfig;
   createdAt: number;
   updatedAt: number;
   isDeleted: boolean;
