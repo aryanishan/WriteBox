@@ -1,9 +1,10 @@
-import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import type { PDFPageProxy } from 'pdfjs-dist';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import type {
   DetectedFontSummary,
   EditorFontFamily,
   FontCategory,
+  PdfEditorElement,
   PdfTextBlock,
 } from '@/shared/types/pdf-edit';
 import { generateId } from '@/shared/utils';
@@ -13,16 +14,54 @@ export const EDITOR_FONT_FAMILIES: {
   label: string;
   category: FontCategory;
 }[] = [
+  // Sans-Serif (18)
   { value: 'Helvetica', label: 'Helvetica', category: 'sans-serif' },
   { value: 'Arial', label: 'Arial', category: 'sans-serif' },
+  { value: 'Arial Narrow', label: 'Arial Narrow', category: 'sans-serif' },
   { value: 'Calibri', label: 'Calibri', category: 'sans-serif' },
+  { value: 'Candara', label: 'Candara', category: 'sans-serif' },
+  { value: 'Century Gothic', label: 'Century Gothic', category: 'sans-serif' },
+  { value: 'Franklin Gothic Medium', label: 'Franklin Gothic', category: 'sans-serif' },
+  { value: 'Geneva', label: 'Geneva', category: 'sans-serif' },
+  { value: 'Gill Sans', label: 'Gill Sans', category: 'sans-serif' },
   { value: 'Inter', label: 'Inter', category: 'sans-serif' },
-  { value: 'Verdana', label: 'Verdana', category: 'sans-serif' },
+  { value: 'Lato', label: 'Lato', category: 'sans-serif' },
+  { value: 'Lucida Sans', label: 'Lucida Sans', category: 'sans-serif' },
+  { value: 'Montserrat', label: 'Montserrat', category: 'sans-serif' },
+  { value: 'Open Sans', label: 'Open Sans', category: 'sans-serif' },
+  { value: 'Roboto', label: 'Roboto', category: 'sans-serif' },
+  { value: 'Segoe UI', label: 'Segoe UI', category: 'sans-serif' },
+  { value: 'Tahoma', label: 'Tahoma', category: 'sans-serif' },
   { value: 'Trebuchet MS', label: 'Trebuchet MS', category: 'sans-serif' },
+  { value: 'Verdana', label: 'Verdana', category: 'sans-serif' },
+
+  // Serif (12)
   { value: 'Times New Roman', label: 'Times New Roman', category: 'serif' },
-  { value: 'Georgia', label: 'Georgia', category: 'serif' },
+  { value: 'Baskerville', label: 'Baskerville', category: 'serif' },
+  { value: 'Book Antiqua', label: 'Book Antiqua', category: 'serif' },
+  { value: 'Cambria', label: 'Cambria', category: 'serif' },
+  { value: 'Constantia', label: 'Constantia', category: 'serif' },
+  { value: 'Didot', label: 'Didot', category: 'serif' },
   { value: 'Garamond', label: 'Garamond', category: 'serif' },
+  { value: 'Georgia', label: 'Georgia', category: 'serif' },
+  { value: 'Palatino Linotype', label: 'Palatino', category: 'serif' },
+  { value: 'Playfair Display', label: 'Playfair Display', category: 'serif' },
+  { value: 'Rockwell', label: 'Rockwell', category: 'serif' },
+  { value: 'Sitka Text', label: 'Sitka', category: 'serif' },
+
+  // Monospace (6)
   { value: 'Courier New', label: 'Courier New', category: 'monospace' },
+  { value: 'Consolas', label: 'Consolas', category: 'monospace' },
+  { value: 'Fira Code', label: 'Fira Code', category: 'monospace' },
+  { value: 'JetBrains Mono', label: 'JetBrains Mono', category: 'monospace' },
+  { value: 'Lucida Console', label: 'Lucida Console', category: 'monospace' },
+  { value: 'Monaco', label: 'Monaco', category: 'monospace' },
+
+  // Display & Handwriting (4) -> Total 41 fonts
+  { value: 'Brush Script MT', label: 'Brush Script', category: 'display' },
+  { value: 'Comic Sans MS', label: 'Comic Sans MS', category: 'display' },
+  { value: 'Copperplate', label: 'Copperplate', category: 'display' },
+  { value: 'Impact', label: 'Impact', category: 'display' },
 ];
 
 export function getEditorFontCss(family: EditorFontFamily): string {
@@ -33,18 +72,80 @@ export function getEditorFontCss(family: EditorFontFamily): string {
       return 'Georgia, "Times New Roman", serif';
     case 'Garamond':
       return 'Garamond, "Times New Roman", serif';
+    case 'Cambria':
+      return 'Cambria, Georgia, serif';
+    case 'Palatino Linotype':
+      return '"Palatino Linotype", "Book Antiqua", Palatino, serif';
+    case 'Book Antiqua':
+      return '"Book Antiqua", Palatino, Georgia, serif';
+    case 'Baskerville':
+      return 'Baskerville, "Times New Roman", serif';
+    case 'Constantia':
+      return 'Constantia, Georgia, serif';
+    case 'Didot':
+      return 'Didot, "Times New Roman", serif';
+    case 'Playfair Display':
+      return '"Playfair Display", Georgia, serif';
+    case 'Rockwell':
+      return 'Rockwell, Georgia, serif';
+    case 'Sitka Text':
+      return '"Sitka Text", Georgia, serif';
     case 'Courier New':
-      return '"Courier New", Consolas, monospace';
+      return '"Courier New", Courier, monospace';
+    case 'Consolas':
+      return 'Consolas, "Courier New", monospace';
+    case 'Monaco':
+      return 'Monaco, Consolas, monospace';
+    case 'Lucida Console':
+      return '"Lucida Console", Monaco, monospace';
+    case 'Fira Code':
+      return '"Fira Code", Consolas, monospace';
+    case 'JetBrains Mono':
+      return '"JetBrains Mono", Consolas, monospace';
     case 'Calibri':
       return 'Calibri, "Segoe UI", Arial, sans-serif';
     case 'Arial':
       return 'Arial, Helvetica, sans-serif';
-    case 'Verdana':
-      return 'Verdana, Geneva, sans-serif';
+    case 'Arial Narrow':
+      return '"Arial Narrow", Arial, sans-serif';
+    case 'Candara':
+      return 'Candara, Calibri, sans-serif';
+    case 'Century Gothic':
+      return '"Century Gothic", Futura, sans-serif';
+    case 'Franklin Gothic Medium':
+      return '"Franklin Gothic Medium", Arial, sans-serif';
+    case 'Geneva':
+      return 'Geneva, Verdana, sans-serif';
+    case 'Gill Sans':
+      return '"Gill Sans", Calibri, sans-serif';
+    case 'Segoe UI':
+      return '"Segoe UI", Inter, Arial, sans-serif';
+    case 'Tahoma':
+      return 'Tahoma, Verdana, sans-serif';
     case 'Trebuchet MS':
       return '"Trebuchet MS", Arial, sans-serif';
+    case 'Verdana':
+      return 'Verdana, Geneva, sans-serif';
     case 'Inter':
       return 'Inter, "Segoe UI", Arial, sans-serif';
+    case 'Roboto':
+      return 'Roboto, Arial, sans-serif';
+    case 'Open Sans':
+      return '"Open Sans", Arial, sans-serif';
+    case 'Lato':
+      return 'Lato, Arial, sans-serif';
+    case 'Montserrat':
+      return 'Montserrat, Arial, sans-serif';
+    case 'Lucida Sans':
+      return '"Lucida Sans Unicode", "Lucida Grande", sans-serif';
+    case 'Brush Script MT':
+      return '"Brush Script MT", "Segoe Script", cursive';
+    case 'Comic Sans MS':
+      return '"Comic Sans MS", cursive, sans-serif';
+    case 'Copperplate':
+      return 'Copperplate, "Times New Roman", serif';
+    case 'Impact':
+      return 'Impact, Charcoal, sans-serif';
     case 'Helvetica':
     default:
       return '"Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -52,7 +153,6 @@ export function getEditorFontCss(family: EditorFontFamily): string {
 }
 
 function stripSubsetPrefix(rawName: string): string {
-  // Embedded subset fonts in PDFs use a 6-uppercase-letter tag + '+' e.g. "BAAAAA+Calibri-Bold"
   return rawName.replace(/^[A-Z]{6}\+/, '').trim();
 }
 
@@ -73,27 +173,47 @@ export function classifyPdfFont(
   let category: FontCategory = 'sans-serif';
   if (
     styleFontFamily === 'monospace' ||
-    /courier|consolas|mono|menlo|inconsolata|code|fixed/.test(lower)
+    /courier|consolas|mono|menlo|inconsolata|code|fixed|fira|jetbrains/.test(lower)
   ) {
     category = 'monospace';
   } else if (
     styleFontFamily === 'serif' ||
-    /times|georgia|garamond|cambria|palatino|serif|baskerville|book|century|minion/.test(lower)
+    /times|georgia|garamond|cambria|palatino|serif|baskerville|book|century|minion|didot|rockwell|sitka|constantia/.test(
+      lower
+    )
   ) {
     category = 'serif';
+  } else if (/script|comic|brush|copper|impact|cursive/.test(lower)) {
+    category = 'display';
   }
 
   let fontFamily: EditorFontFamily;
   if (/times/.test(lower)) fontFamily = 'Times New Roman';
   else if (/georgia/.test(lower)) fontFamily = 'Georgia';
   else if (/garamond/.test(lower)) fontFamily = 'Garamond';
+  else if (/cambria/.test(lower)) fontFamily = 'Cambria';
+  else if (/palatino/.test(lower)) fontFamily = 'Palatino Linotype';
+  else if (/baskerville/.test(lower)) fontFamily = 'Baskerville';
   else if (/calibri/.test(lower)) fontFamily = 'Calibri';
+  else if (/candara/.test(lower)) fontFamily = 'Candara';
+  else if (/arial.*narrow/.test(lower)) fontFamily = 'Arial Narrow';
   else if (/arial/.test(lower)) fontFamily = 'Arial';
-  else if (/verdana|tahoma/.test(lower)) fontFamily = 'Verdana';
+  else if (/verdana/.test(lower)) fontFamily = 'Verdana';
+  else if (/tahoma/.test(lower)) fontFamily = 'Tahoma';
   else if (/trebuchet/.test(lower)) fontFamily = 'Trebuchet MS';
-  else if (/inter|roboto|segoe|lato|opensans|open_sans|montserrat/.test(lower)) fontFamily = 'Inter';
-  else if (/courier|consolas|mono|menlo/.test(lower) || category === 'monospace')
-    fontFamily = 'Courier New';
+  else if (/segoe/.test(lower)) fontFamily = 'Segoe UI';
+  else if (/roboto/.test(lower)) fontFamily = 'Roboto';
+  else if (/open.*sans|opensans/.test(lower)) fontFamily = 'Open Sans';
+  else if (/lato/.test(lower)) fontFamily = 'Lato';
+  else if (/montserrat/.test(lower)) fontFamily = 'Montserrat';
+  else if (/inter/.test(lower)) fontFamily = 'Inter';
+  else if (/consolas/.test(lower)) fontFamily = 'Consolas';
+  else if (/fira/.test(lower)) fontFamily = 'Fira Code';
+  else if (/jetbrains/.test(lower)) fontFamily = 'JetBrains Mono';
+  else if (/courier|mono|menlo/.test(lower) || category === 'monospace') fontFamily = 'Courier New';
+  else if (/comic/.test(lower)) fontFamily = 'Comic Sans MS';
+  else if (/impact/.test(lower)) fontFamily = 'Impact';
+  else if (/brush|script/.test(lower)) fontFamily = 'Brush Script MT';
   else if (category === 'serif') fontFamily = 'Times New Roman';
   else fontFamily = 'Helvetica';
 
@@ -125,9 +245,6 @@ function rgbToHex(r: number, g: number, b: number): string {
   );
 }
 
-/**
- * Samples local background color around block perimeter and dominant glyph color inside block.
- */
 function sampleBlockColorsFromCanvas(
   canvas: HTMLCanvasElement,
   scale: number,
@@ -138,25 +255,23 @@ function sampleBlockColorsFromCanvas(
 ): { bgColor: string; textColor: string } {
   const fallback = { bgColor: '#ffffff', textColor: '#111827' };
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return fallback;
+  if (!ctx || canvas.width === 0 || canvas.height === 0) return fallback;
 
   const px = Math.max(0, Math.floor(x * scale));
   const py = Math.max(0, Math.floor(y * scale));
-  const pw = Math.max(4, Math.min(canvas.width - px, Math.ceil(width * scale)));
-  const ph = Math.max(4, Math.min(canvas.height - py, Math.ceil(height * scale)));
+  const pw = Math.max(3, Math.min(canvas.width - px, Math.ceil(width * scale)));
+  const ph = Math.max(3, Math.min(canvas.height - py, Math.ceil(height * scale)));
   if (pw <= 0 || ph <= 0) return fallback;
 
   try {
     const img = ctx.getImageData(px, py, pw, ph).data;
-    // Track brightest pixels (likely paper/slide background) and darkest contrasting pixels (likely glyph ink)
     let brightestLuma = -1;
     let bgR = 255;
     let bgG = 255;
     let bgB = 255;
 
-    // Sample perimeter strip for background
     const borderSamples: [number, number, number, number][] = [];
-    for (let cx = 0; cx < pw; cx += Math.max(1, Math.floor(pw / 16))) {
+    for (let cx = 0; cx < pw; cx += Math.max(1, Math.floor(pw / 10))) {
       for (const cy of [0, ph - 1]) {
         const idx = (cy * pw + cx) * 4;
         const r = img[idx];
@@ -182,13 +297,12 @@ function sampleBlockColorsFromCanvas(
       brightestLuma = mid[0];
     }
 
-    // Find contrasting glyph pixel most distinct from bg
     let maxContrast = 0;
     let fgR = 17;
     let fgG = 24;
     let fgB = 39;
-    const stepX = Math.max(1, Math.floor(pw / 28));
-    const stepY = Math.max(1, Math.floor(ph / 12));
+    const stepX = Math.max(1, Math.floor(pw / 18));
+    const stepY = Math.max(1, Math.floor(ph / 8));
 
     for (let cy = 0; cy < ph; cy += stepY) {
       for (let cx = 0; cx < pw; cx += stepX) {
@@ -230,19 +344,23 @@ interface RawSpan {
   italic: boolean;
 }
 
-export async function extractPageTextBlocks(
+/**
+ * Extracts text blocks (with detected font family, style, size & colors) PLUS existing PDF links and form fields.
+ */
+export async function extractPageTextAndAnnotations(
   page: PDFPageProxy,
   pageNumber: number
 ): Promise<{
   blocks: PdfTextBlock[];
+  detectedElements: PdfEditorElement[];
   pageWidth: number;
   pageHeight: number;
 }> {
   const pdfjsLib = await import('pdfjs-dist');
   const viewport = page.getViewport({ scale: 1 });
 
-  // Render onto a lightweight offscreen canvas so commonObjs fonts populate AND we can sample colors cleanly
-  const sampleScale = 1.5;
+  // Fast 0.65x offscreen sample canvas to populate commonObjs fonts AND sample colors quickly
+  const sampleScale = 0.65;
   const sampleViewport = page.getViewport({ scale: sampleScale });
   const sampleCanvas = document.createElement('canvas');
   sampleCanvas.width = Math.max(1, Math.round(sampleViewport.width));
@@ -258,7 +376,6 @@ export async function extractPageTextBlocks(
       });
       await renderTask.promise;
     } catch {
-      // Fallback: populate operator list if render fails
       await page.getOperatorList().catch(() => {});
     }
   } else {
@@ -321,7 +438,6 @@ export async function extractPageTextBlocks(
     });
   }
 
-  // Sort reading order (top-to-bottom, left-to-right) cleanly
   spans.sort((a, b) => {
     if (Math.abs(a.baselineY - b.baselineY) <= Math.min(a.fontSize, b.fontSize) * 0.4) {
       return a.x - b.x;
@@ -329,7 +445,6 @@ export async function extractPageTextBlocks(
     return a.baselineY - b.baselineY;
   });
 
-  // Merge adjacent fragments on the same baseline sharing font type, style, and size
   const blocks: PdfTextBlock[] = [];
   let current: RawSpan | null = null;
 
@@ -379,7 +494,7 @@ export async function extractPageTextBlocks(
     }
     const sameBaseline = Math.abs(sp.baselineY - current.baselineY) <= current.fontSize * 0.36;
     const gap = sp.x - (current.x + current.width);
-    const closeHorizontally = gap >= -current.fontSize * 0.45 && gap <= current.fontSize * 1.4;
+    const closeHorizontally = gap >= -current.fontSize * 0.45 && gap <= current.fontSize * 1.1;
     const sameStyle =
       sp.fontFamily === current.fontFamily &&
       sp.bold === current.bold &&
@@ -387,7 +502,8 @@ export async function extractPageTextBlocks(
       Math.abs(sp.fontSize - current.fontSize) <= 0.75;
 
     if (sameBaseline && closeHorizontally && sameStyle) {
-      const needsSpace = gap > current.fontSize * 0.16 && !current.str.endsWith(' ') && !sp.str.startsWith(' ');
+      const needsSpace =
+        gap > current.fontSize * 0.16 && !current.str.endsWith(' ') && !sp.str.startsWith(' ');
       current.str = needsSpace ? `${current.str} ${sp.str}` : `${current.str}${sp.str}`;
       const newRight = Math.max(current.x + current.width, sp.x + sp.width);
       current.topY = Math.min(current.topY, sp.topY);
@@ -400,11 +516,136 @@ export async function extractPageTextBlocks(
   }
   flushCurrent();
 
+  // Detect existing PDF link & AcroForm widget annotations on this page
+  const detectedElements: PdfEditorElement[] = [];
+  try {
+    const annots = await page.getAnnotations({ intent: 'display' });
+    let tabCounter = 1;
+    for (const rawAnnot of annots) {
+      const rect = rawAnnot.rect;
+      if (!Array.isArray(rect) || rect.length < 4) continue;
+      const p1 = viewport.convertToViewportPoint(rect[0], rect[1]);
+      const p2 = viewport.convertToViewportPoint(rect[2], rect[3]);
+      const x = Math.min(p1[0], p2[0]);
+      const y = Math.min(p1[1], p2[1]);
+      const width = Math.max(16, Math.abs(p2[0] - p1[0]));
+      const height = Math.max(12, Math.abs(p2[1] - p1[1]));
+
+      if (rawAnnot.subtype === 'Link') {
+        const urlStr = typeof rawAnnot.url === 'string' ? rawAnnot.url : '';
+        if (urlStr) {
+          const linkType = urlStr.startsWith('mailto:')
+            ? 'email'
+            : urlStr.startsWith('tel:')
+              ? 'phone'
+              : 'url';
+          detectedElements.push({
+            id: generateId(),
+            kind: 'link',
+            pageNumber,
+            x,
+            y,
+            width,
+            height,
+            linkType,
+            target: urlStr.replace(/^(mailto:|tel:)/, ''),
+            showBorder: false,
+          });
+        }
+      } else if (rawAnnot.subtype === 'Widget') {
+        const ft = rawAnnot.fieldType;
+        const fieldName = rawAnnot.fieldName || `field_${pageNumber}_${tabCounter}`;
+        if (ft === 'Tx') {
+          detectedElements.push({
+            id: generateId(),
+            kind: 'form',
+            pageNumber,
+            x,
+            y,
+            width,
+            height,
+            fieldType: rawAnnot.multiLine ? 'multiline' : 'text',
+            name: fieldName,
+            value: typeof rawAnnot.fieldValue === 'string' ? rawAnnot.fieldValue : '',
+            options: [],
+            checked: false,
+            required: false,
+            tabOrder: tabCounter++,
+            fontSize: 11,
+          });
+        } else if (ft === 'Btn') {
+          const isRadio = Boolean(rawAnnot.radioButton);
+          detectedElements.push({
+            id: generateId(),
+            kind: 'form',
+            pageNumber,
+            x,
+            y,
+            width,
+            height,
+            fieldType: isRadio ? 'radio' : 'checkbox',
+            name: fieldName,
+            value: rawAnnot.buttonValue || 'Option',
+            options: [],
+            checked: Boolean(rawAnnot.fieldValue && rawAnnot.fieldValue !== 'Off'),
+            required: false,
+            tabOrder: tabCounter++,
+            fontSize: 11,
+          });
+        } else if (ft === 'Ch') {
+          const opts = Array.isArray(rawAnnot.options)
+            ? rawAnnot.options.map((o: { displayValue?: string; exportValue?: string }) =>
+                String(o.displayValue || o.exportValue || '')
+              )
+            : ['Option 1', 'Option 2'];
+          detectedElements.push({
+            id: generateId(),
+            kind: 'form',
+            pageNumber,
+            x,
+            y,
+            width,
+            height,
+            fieldType: 'dropdown',
+            name: fieldName,
+            value: typeof rawAnnot.fieldValue === 'string' ? rawAnnot.fieldValue : opts[0] ?? '',
+            options: opts.length > 0 ? opts : ['Option 1', 'Option 2'],
+            checked: false,
+            required: false,
+            tabOrder: tabCounter++,
+            fontSize: 11,
+          });
+        } else if (ft === 'Sig') {
+          detectedElements.push({
+            id: generateId(),
+            kind: 'form',
+            pageNumber,
+            x,
+            y,
+            width,
+            height,
+            fieldType: 'signature',
+            name: fieldName,
+            value: '',
+            options: [],
+            checked: false,
+            required: false,
+            tabOrder: tabCounter++,
+            fontSize: 11,
+          });
+        }
+      }
+    }
+  } catch {
+    // Ignore annotation parse failures cleanly
+  }
+
   sampleCanvas.width = 0;
   sampleCanvas.height = 0;
 
   return {
     blocks,
+    detectedElements,
     pageWidth: viewport.width,
     pageHeight: viewport.height,
   };
@@ -438,144 +679,4 @@ export function summarizeDetectedFonts(blocks: PdfTextBlock[]): DetectedFontSumm
     }
   }
   return Array.from(map.values()).sort((a, b) => b.count - a.count);
-}
-
-/**
- * Renders a PdfTextBlock cleanly onto a 2D canvas scaled to `scale`, covering original glyphs when modified.
- */
-export function drawEditedBlockOnCanvas(
-  ctx: CanvasRenderingContext2D,
-  block: PdfTextBlock,
-  scale: number
-) {
-  if (block.isDeleted) {
-    // Erase original text cleanly with background patch
-    ctx.save();
-    ctx.fillStyle = block.bgColor || '#ffffff';
-    ctx.fillRect(
-      (block.x - 1.5) * scale,
-      (block.y - 1.5) * scale,
-      (block.width + 4) * scale,
-      (block.height + 3) * scale
-    );
-    ctx.restore();
-    return;
-  }
-
-  if (!block.isModified && !block.isCustomAdded) return;
-
-  ctx.save();
-
-  // Cover original PDF text with background-matched patch before drawing replacement text
-  if (!block.isCustomAdded) {
-    ctx.fillStyle = block.bgColor || '#ffffff';
-    ctx.fillRect(
-      (block.x - 2) * scale,
-      (block.y - 2) * scale,
-      (block.width + 6) * scale,
-      (block.height + 4) * scale
-    );
-  }
-
-  const fontWeight = block.bold ? 'bold' : 'normal';
-  const fontStyle = block.italic ? 'italic' : 'normal';
-  const pxSize = Math.max(5, block.fontSize * scale);
-  ctx.font = `${fontStyle} ${fontWeight} ${pxSize}px ${getEditorFontCss(block.fontFamily)}`;
-  ctx.fillStyle = block.color || '#111827';
-  ctx.textBaseline = 'alphabetic';
-
-  const lines = (block.text || '').split('\n');
-  const lineAdvance = pxSize * 1.2;
-  const startX = block.x * scale;
-  const firstBaselineY = (block.isCustomAdded ? block.y + block.fontSize * 0.85 : block.baselineY) * scale;
-
-  lines.forEach((line, idx) => {
-    const drawY = firstBaselineY + idx * lineAdvance;
-    ctx.fillText(line, startX, drawY);
-    if (block.underline && line.length > 0) {
-      const measuredW = ctx.measureText(line).width;
-      const ulY = drawY + Math.max(1, pxSize * 0.1);
-      ctx.strokeStyle = block.color || '#111827';
-      ctx.lineWidth = Math.max(1, pxSize * 0.06);
-      ctx.beginPath();
-      ctx.moveTo(startX, ulY);
-      ctx.lineTo(startX + measuredW, ulY);
-      ctx.stroke();
-    }
-  });
-
-  ctx.restore();
-}
-
-/**
- * Exports all pages into a downloadable edited PDF using jsPDF.
- */
-export async function exportEditedPdf(params: {
-  pdfDoc: PDFDocumentProxy;
-  totalPages: number;
-  blocksByPage: Record<number, PdfTextBlock[]>;
-  fileName: string;
-}): Promise<void> {
-  const { pdfDoc, totalPages, blocksByPage, fileName } = params;
-  const { jsPDF } = await import('jspdf');
-
-  let outDoc: InstanceType<typeof jsPDF> | null = null;
-  const canvas = document.createElement('canvas');
-
-  for (let p = 1; p <= totalPages; p++) {
-    const page = await pdfDoc.getPage(p);
-    const baseVp = page.getViewport({ scale: 1 });
-    const orientation = baseVp.width >= baseVp.height ? 'landscape' : 'portrait';
-
-    if (!outDoc) {
-      outDoc = new jsPDF({
-        orientation,
-        unit: 'pt',
-        format: [baseVp.width, baseVp.height],
-        compress: true,
-      });
-    } else {
-      outDoc.addPage([baseVp.width, baseVp.height], orientation);
-    }
-
-    // High-resolution export render capped cleanly to protect browser memory
-    const maxDim = 3200;
-    const exportScale = Math.min(
-      2.2,
-      maxDim / Math.max(1, baseVp.width),
-      maxDim / Math.max(1, baseVp.height)
-    );
-    const renderVp = page.getViewport({ scale: exportScale });
-    canvas.width = Math.max(1, Math.round(renderVp.width));
-    canvas.height = Math.max(1, Math.round(renderVp.height));
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) continue;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    const task = page.render({
-      canvas,
-      canvasContext: ctx,
-      viewport: renderVp,
-    });
-    await task.promise;
-
-    const blocks = blocksByPage[p] ?? [];
-    for (const block of blocks) {
-      drawEditedBlockOnCanvas(ctx, block, exportScale);
-    }
-
-    const imgData = canvas.toDataURL('image/jpeg', 0.94);
-    outDoc.addImage(imgData, 'JPEG', 0, 0, baseVp.width, baseVp.height, undefined, 'FAST');
-  }
-
-  canvas.width = 0;
-  canvas.height = 0;
-
-  if (outDoc) {
-    const cleanName = fileName.replace(/\.pdf$/i, '') || 'document';
-    outDoc.save(`${cleanName}-edited.pdf`);
-  }
 }
