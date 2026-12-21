@@ -15,6 +15,8 @@ export async function createPdfEditSession(
     pdfData,
     totalPages,
     blocksByPage,
+    elementsByPage: {},
+    signatures: [],
     createdAt: now,
     updatedAt: now,
     isDeleted: false,
@@ -25,7 +27,20 @@ export async function createPdfEditSession(
 
 export async function updatePdfEditSession(
   id: string,
-  updates: Partial<Pick<PdfEditSession, 'fileName' | 'blocksByPage'>>
+  updates: Partial<
+    Pick<
+      PdfEditSession,
+      | 'fileName'
+      | 'pdfData'
+      | 'totalPages'
+      | 'blocksByPage'
+      | 'elementsByPage'
+      | 'signatures'
+      | 'watermark'
+      | 'headerFooter'
+      | 'metadata'
+    >
+  >
 ): Promise<void> {
   await db.pdfEditSessions.update(id, {
     ...updates,
